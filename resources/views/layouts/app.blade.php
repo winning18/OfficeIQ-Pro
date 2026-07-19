@@ -237,22 +237,18 @@
                             All Tools
                         </button>
                         <ul class="dropdown-menu dropdown-menu-custom">
-                            <li><a class="dropdown-item" href="{{ route('letters.create') }}">Create letter</a></li>
-                            <li><a class="dropdown-item" href="{{ route('letters.index') }}">All letters</a></li>
+                            <li><a class="dropdown-item" href="{{ route('letters.start') }}">Create letter</a></li>
+                            <li><a class="dropdown-item" href="{{ route('letters.recent') }}">All letters</a></li>
                             <li><a class="dropdown-item" href="#">Fill & sign PDF</a></li>
                             <li><a class="dropdown-item" href="#">Edit PDF</a></li>
                             <li><a class="dropdown-item" href="#">Merge PDF</a></li>
                             <li><a class="dropdown-item" href="#">Crop PDF</a></li>
                             <li><a class="dropdown-item" href="#">Compress PDF</a></li>
                             <li><a class="dropdown-item" href="#">Delete pages</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ route('assets.index') }}">Assets</a></li>
-                            <li><a class="dropdown-item" href="{{ route('users.index') }}">Users</a></li>
-                            <li><a class="dropdown-item" href="{{ route('settings.index') }}">Settings</a></li>
                         </ul>
                     </div>
 
-                    <a href="{{ route('letters.create') }}" class="nav-link-custom">Create letter</a>
+                    <a href="{{ route('letters.start') }}" class="nav-link-custom">Create letter</a>
                     <a href="#" class="nav-link-custom">Fill & sign PDF</a>
                     <a href="#" class="nav-link-custom">Edit PDF</a>
                     <a href="#" class="nav-link-custom">Merge PDF</a>

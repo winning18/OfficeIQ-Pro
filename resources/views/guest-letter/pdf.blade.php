@@ -145,8 +145,29 @@
             page-break-inside: avoid;
         }
 
+        .pdf-sign-off-text {
+            margin: 0 0 10pt 0;
+        }
+
+        .pdf-signature-image {
+            display: block;
+            width: 110pt;
+            height: auto;
+            margin: 0 0 6pt 0;
+        }
+
+        .pdf-signature-space {
+            display: block;
+            width: 110pt;
+            height: 48pt;
+        }
+
         .pdf-signature-name {
             font-weight: bold;
+        }
+
+        .pdf-writer-position {
+            color: #444;
         }
     </style>
 </head>
@@ -178,9 +199,25 @@
                     {!! $block !!}
                 @endforeach
 
-                @if($signature && $pageNumber === $totalPages)
+                @if($pageNumber === $totalPages)
                     <div class="pdf-signature-block">
-                        <p class="pdf-signature-name">{{ $signature->name }}</p>
+                        @if(!empty($draft['sign_off']))
+                            <p class="pdf-sign-off-text">{{ $draft['sign_off'] }}</p>
+                        @endif
+
+                        @if($signature)
+                            <img class="pdf-signature-image" src="{{ public_path('storage/' . $signature->file_path) }}" alt="Signature">
+                        @else
+                            <div class="pdf-signature-space"></div>
+                        @endif
+
+                        @if(!empty($draft['writer_name']))
+                            <div class="pdf-signature-name">{{ $draft['writer_name'] }}</div>
+                        @endif
+
+                        @if(!empty($draft['writer_position']))
+                            <div class="pdf-writer-position">{{ $draft['writer_position'] }}</div>
+                        @endif
                     </div>
                 @endif
             </div>
@@ -203,9 +240,25 @@
                     {!! $block !!}
                 @endforeach
 
-                @if($signature && $pageNumber === $totalPages)
+                @if($pageNumber === $totalPages)
                     <div class="pdf-signature-block">
-                        <p class="pdf-signature-name">{{ $signature->name }}</p>
+                        @if(!empty($draft['sign_off']))
+                            <p class="pdf-sign-off-text">{{ $draft['sign_off'] }}</p>
+                        @endif
+
+                        @if($signature)
+                            <img class="pdf-signature-image" src="{{ public_path('storage/' . $signature->file_path) }}" alt="Signature">
+                        @else
+                            <div class="pdf-signature-space"></div>
+                        @endif
+
+                        @if(!empty($draft['writer_name']))
+                            <div class="pdf-signature-name">{{ $draft['writer_name'] }}</div>
+                        @endif
+
+                        @if(!empty($draft['writer_position']))
+                            <div class="pdf-writer-position">{{ $draft['writer_position'] }}</div>
+                        @endif
                     </div>
                 @endif
             </div>

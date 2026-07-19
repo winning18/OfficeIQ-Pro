@@ -1,5 +1,3 @@
-check this pdf.blade if its okay
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -86,6 +84,11 @@ check this pdf.blade if its okay
         }
 
 
+        .sign-off-text {
+            margin: 0 0 10pt 0;
+        }
+
+
         .signature-image {
             display: block;
             width: 110pt;
@@ -94,8 +97,20 @@ check this pdf.blade if its okay
         }
 
 
-        .signature-name {
+        .signature-space {
+            display: block;
+            width: 110pt;
+            height: 48pt;
+        }
+
+
+        .writer-name {
             font-weight: bold;
+        }
+
+
+        .writer-position {
+            color: #444;
         }
     </style>
 </head>
@@ -203,12 +218,25 @@ check this pdf.blade if its okay
     </div>
 
 
-    @if($signatureDataUri)
-        <div class="signature-block">
+    <div class="signature-block">
+        @if($letter->sign_off)
+            <p class="sign-off-text">{{ $letter->sign_off }}</p>
+        @endif
+
+        @if($signatureDataUri)
             <img class="signature-image" src="{{ $signatureDataUri }}" alt="Signature">
-            <div class="signature-name">OfficeIQ</div>
-        </div>
-    @endif
+        @else
+            <div class="signature-space"></div>
+        @endif
+
+        @if($letter->writer_name)
+            <div class="writer-name">{{ $letter->writer_name }}</div>
+        @endif
+
+        @if($letter->writer_position)
+            <div class="writer-position">{{ $letter->writer_position }}</div>
+        @endif
+    </div>
 </div>
 </body>
 </html>

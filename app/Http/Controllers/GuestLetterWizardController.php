@@ -164,18 +164,18 @@ public function start(Request $request)
     $guestToken = $this->guestToken($request);
     $draft = $request->session()->get('guest_letter_draft', []);
 
-    $letterhead = Asset::query()
-        ->where('is_temporary', true)
-        ->where('session_token', $guestToken)
+    $letterhead = Asset::temporary()
+        ->ownedBySession($guestToken)
+        ->notExpired()
         ->where('type', 'letterhead')
         ->when($request->session()->get('guest_letter_letterhead_id'), function ($query, $id) {
             $query->where('id', $id);
         })
         ->first();
 
-    $signature = Asset::query()
-        ->where('is_temporary', true)
-        ->where('session_token', $guestToken)
+    $signature = Asset::temporary()
+        ->ownedBySession($guestToken)
+        ->notExpired()
         ->where('type', 'signature')
         ->when($request->session()->get('guest_letter_signature_id'), function ($query, $id) {
             $query->where('id', $id);
@@ -192,9 +192,7 @@ public function start(Request $request)
     public function storeDraft(Request $request)
     {
         $validated = $request->validate([
-            'title' => ['nullable', 'string', 'max:255'],
             'letter_date' => ['nullable', 'date'],
-            'status' => ['required', 'in:draft,done'],
             'recipient_name' => ['required', 'string', 'max:255'],
             'recipient_email' => ['nullable', 'email', 'max:255'],
             'recipient_company' => ['nullable', 'string', 'max:255'],
@@ -202,7 +200,12 @@ public function start(Request $request)
             'salutation' => ['nullable', 'string', 'max:255'],
             'subject' => ['required', 'string', 'max:255'],
             'body_html' => ['required', 'string'],
+            'sign_off' => ['nullable', 'string', 'max:255'],
+            'writer_name' => ['nullable', 'string', 'max:255'],
+            'writer_position' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $validated['sign_off'] = $validated['sign_off'] ?: 'Yours faithfully';
 
         $request->session()->put('guest_letter_draft', $validated);
 
@@ -218,34 +221,17 @@ public function start(Request $request)
         return redirect()->route('guest-letter.form');
     }
 
-    $letterhead = Asset::query()
-        ->where('is_temporary', true)
-        ->where('session_token', $guestToken)
-        ->where('type', 'letterhead')
-        ->whereKey($request->session()->get('guest_letter_letterhead_id'))
-        ->first();
-
-    $signature = Asset::query()
-        ->where('is_temporary', true)
-        ->where('session_token', $guestToken)
-        ->where('type', 'signature')
-        ->whereKey($request->session()->get('guest_letter_signature_id'))
-        ->first();
-
-    $page = [
-        'width' => $letterhead?->canvas_width ?: $letterhead?->original_width ?: 1240,
-        'height' => $letterhead?->canvas_height ?: $letterhead?->original_height ?: 1754,
-        'content_x' => $letterhead?->content_x ?? 120,
-        'content_y' => $letterhead?->content_y ?? 160,
-        'content_width' => $letterhead?->content_width ?? 1000,
-        'content_height' => $letterhead?->content_height ?? 1350,
-    ];
+    [$letterhead, $signature] = $this->resolveGuestAssets(
+        $guestToken,
+        $request->session()->get('guest_letter_letterhead_id'),
+        $request->session()->get('guest_letter_signature_id')
+    );
 
     return view('guest-letter.preview', [
         'draft' => $draft,
         'letterhead' => $letterhead,
         'signature' => $signature,
-        'page' => $page,
+        'page' => $this->guestPageLayout($letterhead),
     ]);
 }
 
@@ -259,38 +245,13 @@ public function start(Request $request)
             ->with('error', 'No draft found for download.');
     }
 
-    $letterhead = Asset::query()
-        ->where('is_temporary', true)
-        ->where('session_token', $guestToken)
-        ->where('type', 'letterhead')
-        ->whereKey($request->session()->get('guest_letter_letterhead_id'))
-        ->first();
+    [$letterhead, $signature] = $this->resolveGuestAssets(
+        $guestToken,
+        $request->session()->get('guest_letter_letterhead_id'),
+        $request->session()->get('guest_letter_signature_id')
+    );
 
-    $signature = Asset::query()
-        ->where('is_temporary', true)
-        ->where('session_token', $guestToken)
-        ->where('type', 'signature')
-        ->whereKey($request->session()->get('guest_letter_signature_id'))
-        ->first();
-
-    $page = [
-        'width' => $letterhead?->canvas_width ?: $letterhead?->original_width ?: 1240,
-        'height' => $letterhead?->canvas_height ?: $letterhead?->original_height ?: 1754,
-        'content_x' => $letterhead?->content_x ?? 120,
-        'content_y' => $letterhead?->content_y ?? 160,
-        'content_width' => $letterhead?->content_width ?? 1000,
-        'content_height' => $letterhead?->content_height ?? 1350,
-    ];
-
-    $pages = $this->paginateLetterForPdf($draft);
-
-    $pdf = Pdf::loadView('guest-letter.pdf', [
-        'draft' => $draft,
-        'letterhead' => $letterhead,
-        'signature' => $signature,
-        'page' => $page,
-        'pages' => $pages,
-    ])->setPaper('a4', 'portrait');
+    $pdf = $this->buildGuestLetterPdf($draft, $letterhead, $signature);
 
     $fileName = Str::slug($draft['subject'] ?? 'guest-letter') . '.pdf';
 
@@ -309,8 +270,6 @@ public function savePreview(Request $request)
 
     $letter = new Letter();
     $letter->fill([
-        'title' => $draft['title'] ?? null,
-        'status' => $draft['status'] ?? 'draft',
         'subject' => $draft['subject'] ?? null,
         'recipient_name' => $draft['recipient_name'] ?? null,
         'recipient_email' => $draft['recipient_email'] ?? null,
@@ -319,6 +278,9 @@ public function savePreview(Request $request)
         'salutation' => $draft['salutation'] ?? null,
         'body_html' => $draft['body_html'] ?? null,
         'letter_date' => $draft['letter_date'] ?? now()->toDateString(),
+        'sign_off' => $draft['sign_off'] ?? 'Yours faithfully',
+        'writer_name' => $draft['writer_name'] ?? null,
+        'writer_position' => $draft['writer_position'] ?? null,
     ]);
 
     $letter->is_temporary = true;
@@ -350,38 +312,13 @@ public function sendPreview(Request $request)
         return back()->with('error', 'Recipient email is required before sending.');
     }
 
-    $letterhead = Asset::query()
-        ->where('is_temporary', true)
-        ->where('session_token', $guestToken)
-        ->where('type', 'letterhead')
-        ->whereKey($request->session()->get('guest_letter_letterhead_id'))
-        ->first();
+    [$letterhead, $signature] = $this->resolveGuestAssets(
+        $guestToken,
+        $request->session()->get('guest_letter_letterhead_id'),
+        $request->session()->get('guest_letter_signature_id')
+    );
 
-    $signature = Asset::query()
-        ->where('is_temporary', true)
-        ->where('session_token', $guestToken)
-        ->where('type', 'signature')
-        ->whereKey($request->session()->get('guest_letter_signature_id'))
-        ->first();
-
-    $page = [
-        'width' => $letterhead?->canvas_width ?: $letterhead?->original_width ?: 1240,
-        'height' => $letterhead?->canvas_height ?: $letterhead?->original_height ?: 1754,
-        'content_x' => $letterhead?->content_x ?? 120,
-        'content_y' => $letterhead?->content_y ?? 160,
-        'content_width' => $letterhead?->content_width ?? 1000,
-        'content_height' => $letterhead?->content_height ?? 1350,
-    ];
-
-    $pages = $this->paginateLetterForPdf($draft);
-
-    $pdf = Pdf::loadView('guest-letter.pdf', [
-        'draft' => $draft,
-        'letterhead' => $letterhead,
-        'signature' => $signature,
-        'page' => $page,
-        'pages' => $pages,
-    ])->setPaper('a4', 'portrait');
+    $pdf = $this->buildGuestLetterPdf($draft, $letterhead, $signature);
 
     $pdfBinary = $pdf->output();
     $fileName = Str::slug($draft['subject'] ?? 'guest-letter') . '.pdf';
@@ -401,19 +338,172 @@ public function sendPreview(Request $request)
     {
         $guestToken = $this->guestToken($request);
 
-        $letters = Letter::query()
-            ->where('is_temporary', true)
-            ->where('session_token', $guestToken)
-            ->where(function ($query) {
-                $query->whereNull('expires_at')
-                    ->orWhere('expires_at', '>', now());
-            })
+        $letters = Letter::temporary()
+            ->ownedBySession($guestToken)
+            ->notExpired()
             ->latest()
             ->get();
 
         return view('guest-letter.recent', [
             'letters' => $letters,
         ]);
+    }
+
+    public function editRecent(Request $request, Letter $letter)
+    {
+        $this->authorizeGuestLetter($request, $letter);
+
+        return view('guest-letter.recent-edit', [
+            'pageTitle' => 'Edit Guest Letter',
+            'letter' => $letter,
+        ]);
+    }
+
+    public function updateRecent(Request $request, Letter $letter)
+    {
+        $this->authorizeGuestLetter($request, $letter);
+
+        $validated = $request->validate([
+            'letter_date' => ['nullable', 'date'],
+            'recipient_name' => ['required', 'string', 'max:255'],
+            'recipient_email' => ['nullable', 'email', 'max:255'],
+            'recipient_company' => ['nullable', 'string', 'max:255'],
+            'recipient_address' => ['nullable', 'string', 'max:1000'],
+            'salutation' => ['nullable', 'string', 'max:255'],
+            'subject' => ['required', 'string', 'max:255'],
+            'body_html' => ['required', 'string'],
+            'sign_off' => ['nullable', 'string', 'max:255'],
+            'writer_name' => ['nullable', 'string', 'max:255'],
+            'writer_position' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $validated['sign_off'] = $validated['sign_off'] ?: 'Yours faithfully';
+
+        $letter->update($validated);
+
+        return redirect()->route('guest-letter.recent')
+            ->with('success', 'Letter updated.');
+    }
+
+    public function downloadRecent(Request $request, Letter $letter)
+    {
+        $this->authorizeGuestLetter($request, $letter);
+
+        $letter->load(['letterheadAsset', 'signatureAsset']);
+        $draft = $this->letterToDraftArray($letter);
+
+        $pdf = $this->buildGuestLetterPdf($draft, $letter->letterheadAsset, $letter->signatureAsset);
+
+        $fileName = Str::slug($draft['subject'] ?? 'guest-letter') . '.pdf';
+
+        return $pdf->download($fileName);
+    }
+
+    public function sendRecent(Request $request, Letter $letter)
+    {
+        $this->authorizeGuestLetter($request, $letter);
+
+        if (! $letter->recipient_email) {
+            return back()->with('error', 'This letter has no recipient email address.');
+        }
+
+        $letter->load(['letterheadAsset', 'signatureAsset']);
+        $draft = $this->letterToDraftArray($letter);
+
+        $pdf = $this->buildGuestLetterPdf($draft, $letter->letterheadAsset, $letter->signatureAsset);
+        $pdfBinary = $pdf->output();
+        $fileName = Str::slug($draft['subject'] ?? 'guest-letter') . '.pdf';
+
+        Mail::send([], [], function ($message) use ($letter, $pdfBinary, $fileName) {
+            $message->to($letter->recipient_email, $letter->recipient_name)
+                ->subject($letter->subject ?: 'Business Letter')
+                ->attachData($pdfBinary, $fileName, ['mime' => 'application/pdf'])
+                ->html('<p>Please find the attached letter.</p>');
+        });
+
+        return redirect()->route('guest-letter.recent')
+            ->with('success', 'Letter sent to ' . $letter->recipient_email . '.');
+    }
+
+    public function destroyRecent(Request $request, Letter $letter)
+    {
+        $this->authorizeGuestLetter($request, $letter);
+
+        $letter->delete();
+
+        return redirect()->route('guest-letter.recent')
+            ->with('success', 'Letter deleted.');
+    }
+
+    protected function authorizeGuestLetter(Request $request, Letter $letter): void
+    {
+        $guestToken = $this->guestToken($request);
+
+        abort_unless(
+            $letter->is_temporary
+                && $letter->session_token === $guestToken
+                && (! $letter->expires_at || $letter->expires_at->isFuture()),
+            404
+        );
+    }
+
+    protected function letterToDraftArray(Letter $letter): array
+    {
+        return [
+            'letter_date' => $letter->letter_date?->toDateString(),
+            'recipient_name' => $letter->recipient_name,
+            'recipient_email' => $letter->recipient_email,
+            'recipient_company' => $letter->recipient_company,
+            'recipient_address' => $letter->recipient_address,
+            'salutation' => $letter->salutation,
+            'subject' => $letter->subject,
+            'body_html' => $letter->body_html,
+            'sign_off' => $letter->sign_off,
+            'writer_name' => $letter->writer_name,
+            'writer_position' => $letter->writer_position,
+        ];
+    }
+
+    protected function resolveGuestAssets(string $guestToken, ?int $letterheadId, ?int $signatureId): array
+    {
+        $letterhead = Asset::temporary()
+            ->ownedBySession($guestToken)
+            ->notExpired()
+            ->where('type', 'letterhead')
+            ->whereKey($letterheadId)
+            ->first();
+
+        $signature = Asset::temporary()
+            ->ownedBySession($guestToken)
+            ->notExpired()
+            ->where('type', 'signature')
+            ->whereKey($signatureId)
+            ->first();
+
+        return [$letterhead, $signature];
+    }
+
+    protected function guestPageLayout(?Asset $letterhead): array
+    {
+        return [
+            'width' => $letterhead?->canvas_width ?: $letterhead?->original_width ?: 1240,
+            'height' => $letterhead?->canvas_height ?: $letterhead?->original_height ?: 1754,
+            'content_x' => $letterhead?->content_x ?? 120,
+            'content_y' => $letterhead?->content_y ?? 160,
+            'content_width' => $letterhead?->content_width ?? 1000,
+            'content_height' => $letterhead?->content_height ?? 1350,
+        ];
+    }
+
+    protected function buildGuestLetterPdf(array $draft, ?Asset $letterhead, ?Asset $signature)
+    {
+        return Pdf::loadView('guest-letter.pdf', [
+            'draft' => $draft,
+            'letterhead' => $letterhead,
+            'signature' => $signature,
+            'page' => $this->guestPageLayout($letterhead),
+            'pages' => $this->paginateLetterForPdf($draft),
+        ])->setPaper('a4', 'portrait');
     }
 
     protected function createGuestAsset(array $validated, UploadedFile $file, string $guestToken): Asset
@@ -458,21 +548,14 @@ public function sendPreview(Request $request)
             $canvasWidth = (int) ($validated['canvas_width'] ?? $originalWidth);
             $canvasHeight = (int) ($validated['canvas_height'] ?? $originalHeight);
 
-            $contentX = max(0, (int) ($validated['content_x'] ?? 0));
-            $contentY = max(0, (int) ($validated['content_y'] ?? 0));
-            $contentWidth = max(1, (int) ($validated['content_width'] ?? $originalWidth));
-            $contentHeight = max(1, (int) ($validated['content_height'] ?? $originalHeight));
-
-            if ($contentX >= $originalWidth) {
-                $contentX = 0;
-            }
-
-            if ($contentY >= $originalHeight) {
-                $contentY = 0;
-            }
-
-            $contentWidth = min($contentWidth, $originalWidth - $contentX);
-            $contentHeight = min($contentHeight, $originalHeight - $contentY);
+            [$contentX, $contentY, $contentWidth, $contentHeight] = $this->clampContentBox(
+                $originalWidth,
+                $originalHeight,
+                (int) ($validated['content_x'] ?? 0),
+                (int) ($validated['content_y'] ?? 0),
+                (int) ($validated['content_width'] ?? $originalWidth),
+                (int) ($validated['content_height'] ?? $originalHeight)
+            );
 
             $data['canvas_width'] = $canvasWidth;
             $data['canvas_height'] = $canvasHeight;

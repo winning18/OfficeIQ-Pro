@@ -36,7 +36,6 @@ class LetterController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'title' => ['nullable', 'string', 'max:255'],
             'salutation' => ['nullable', 'string', 'max:255'],
             'subject' => ['required', 'string', 'max:255'],
             'recipient_name' => ['required', 'string', 'max:255'],
@@ -44,8 +43,10 @@ class LetterController extends Controller
             'recipient_company' => ['nullable', 'string', 'max:255'],
             'recipient_address' => ['nullable', 'string'],
             'body_html' => ['required', 'string'],
-            'status' => ['required', 'in:draft,done'],
             'letter_date' => ['nullable', 'date'],
+            'sign_off' => ['nullable', 'string', 'max:255'],
+            'writer_name' => ['nullable', 'string', 'max:255'],
+            'writer_position' => ['nullable', 'string', 'max:255'],
             'letterhead_asset_id' => ['nullable', 'exists:assets,id'],
             'logo_asset_id' => ['nullable', 'exists:assets,id'],
             'signature_asset_id' => ['nullable', 'exists:assets,id'],
@@ -57,6 +58,9 @@ class LetterController extends Controller
         $validated['subject'] = $this->cleanText($validated['subject'] ?? '');
         $validated['recipient_address'] = $this->cleanTextarea($validated['recipient_address'] ?? null);
         $validated['body_html'] = $this->cleanBodyHtml($validated['body_html'] ?? '');
+        $validated['sign_off'] = $this->cleanText($validated['sign_off'] ?? null) ?: 'Yours faithfully';
+        $validated['writer_name'] = $this->cleanText($validated['writer_name'] ?? null);
+        $validated['writer_position'] = $this->cleanText($validated['writer_position'] ?? null);
 
         Letter::create($validated);
 
@@ -80,7 +84,6 @@ public function edit(Letter $letter)
 public function update(Request $request, Letter $letter)
 {
     $validated = $request->validate([
-        'title' => ['nullable', 'string', 'max:255'],
         'salutation' => ['nullable', 'string', 'max:255'],
         'subject' => ['required', 'string', 'max:255'],
         'recipient_name' => ['required', 'string', 'max:255'],
@@ -88,8 +91,10 @@ public function update(Request $request, Letter $letter)
         'recipient_company' => ['nullable', 'string', 'max:255'],
         'recipient_address' => ['nullable', 'string'],
         'body_html' => ['required', 'string'],
-        'status' => ['required', 'in:draft,done'],
         'letter_date' => ['nullable', 'date'],
+        'sign_off' => ['nullable', 'string', 'max:255'],
+        'writer_name' => ['nullable', 'string', 'max:255'],
+        'writer_position' => ['nullable', 'string', 'max:255'],
         'letterhead_asset_id' => ['nullable', 'exists:assets,id'],
         'logo_asset_id' => ['nullable', 'exists:assets,id'],
         'signature_asset_id' => ['nullable', 'exists:assets,id'],
@@ -101,6 +106,9 @@ public function update(Request $request, Letter $letter)
     $validated['subject'] = $this->cleanText($validated['subject'] ?? '');
     $validated['recipient_address'] = $this->cleanTextarea($validated['recipient_address'] ?? null);
     $validated['body_html'] = $this->cleanBodyHtml($validated['body_html'] ?? '');
+    $validated['sign_off'] = $this->cleanText($validated['sign_off'] ?? null) ?: 'Yours faithfully';
+    $validated['writer_name'] = $this->cleanText($validated['writer_name'] ?? null);
+    $validated['writer_position'] = $this->cleanText($validated['writer_position'] ?? null);
 
     $letter->update($validated);
 
@@ -136,6 +144,13 @@ public function send(Letter $letter)
  
 public function pdf(Letter $letter)
 {
+    return response($this->generatePdfOutput($letter))
+        ->header('Content-Type', 'application/pdf')
+        ->header('Content-Disposition', 'attachment; filename="letter-' . $letter->id . '.pdf"');
+}
+
+public function generatePdfOutput(Letter $letter): string
+{
     $letter->load(['letterheadAsset', 'logoAsset', 'signatureAsset']);
 
     $letter->recipient_name = $this->cleanText($letter->recipient_name);
@@ -155,7 +170,7 @@ public function pdf(Letter $letter)
 
         $pdf->getDomPDF()->set_option('isPhpEnabled', true);
 
-        return $pdf->download('letter-' . $letter->id . '.pdf');
+        return $pdf->output();
     }
 
     [$firstPageBodyHtml, $continuationBodyHtml] = $this->splitLetterBodyForPdf($letter->body_html);
@@ -169,18 +184,8 @@ public function pdf(Letter $letter)
 
     $firstPagePdf->getDomPDF()->set_option('isPhpEnabled', true);
 
-    $tempDir = storage_path('app/pdf-temp');
-    if (!is_dir($tempDir)) {
-        mkdir($tempDir, 0755, true);
-    }
-
-    $firstPagePath = $tempDir . '/letter-' . $letter->id . '-part-1.pdf';
-    file_put_contents($firstPagePath, $firstPagePdf->output());
-
     if (trim(strip_tags($continuationBodyHtml)) === '') {
-        return response()
-            ->download($firstPagePath, 'letter-' . $letter->id . '.pdf')
-            ->deleteFileAfterSend(true);
+        return $firstPagePdf->output();
     }
 
     $continuationPdf = Pdf::loadView('letters.pdf-continuation', [
@@ -190,10 +195,16 @@ public function pdf(Letter $letter)
 
     $continuationPdf->getDomPDF()->set_option('isPhpEnabled', true);
 
+    $tempDir = storage_path('app/pdf-temp');
+    if (!is_dir($tempDir)) {
+        mkdir($tempDir, 0755, true);
+    }
+
+    $firstPagePath = $tempDir . '/letter-' . $letter->id . '-part-1.pdf';
+    file_put_contents($firstPagePath, $firstPagePdf->output());
+
     $continuationPath = $tempDir . '/letter-' . $letter->id . '-part-2.pdf';
     file_put_contents($continuationPath, $continuationPdf->output());
-
-    $mergedPath = $tempDir . '/letter-' . $letter->id . '-merged.pdf';
 
     $pdfMerger = new \setasign\Fpdi\Fpdi();
 
@@ -209,14 +220,10 @@ public function pdf(Letter $letter)
         }
     }
 
-    $pdfMerger->Output($mergedPath, 'F');
-
     @unlink($firstPagePath);
     @unlink($continuationPath);
 
-    return response()
-        ->download($mergedPath, 'letter-' . $letter->id . '.pdf')
-        ->deleteFileAfterSend(true);
+    return $pdfMerger->Output('', 'S');
 }
 
 

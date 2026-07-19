@@ -15,7 +15,7 @@
 
                 <div class="d-flex flex-wrap gap-3 mb-4">
                     <a href="{{ route('letters.start') }}" class="btn btn-primary-custom">Create New Letter</a>
-                    <a href="{{ route('letters.index') }}" class="btn btn-ghost-custom">Recent Letters</a>
+                    <a href="{{ route('letters.recent') }}" class="btn btn-ghost-custom">Recent Letters</a>
                 </div>
 
                 <div class="row g-3">
@@ -52,7 +52,7 @@
                             </a>
                         </div>
                         <div class="col-sm-6">
-                            <a href="{{ route('letters.index') }}" class="page-card d-block h-100 p-3">
+                            <a href="{{ route('letters.recent') }}" class="page-card d-block h-100 p-3">
                                 <div class="fw-semibold mb-1">All letters</div>
                                 <div class="text-muted small">Open drafts, completed files, and sent letters.</div>
                             </a>
@@ -108,7 +108,7 @@
                             <div class="text-muted small">Launch a new letter with subject, recipient, branding and body content.</div>
                         </a>
 
-                        <a href="{{ route('letters.index') }}" class="page-card p-3 d-block">
+                        <a href="{{ route('letters.recent') }}" class="page-card p-3 d-block">
                             <div class="fw-semibold mb-1">Manage saved letters</div>
                             <div class="text-muted small">Edit, delete, download PDF and send letters after saving.</div>
                         </a>
@@ -169,35 +169,5 @@
         </div>
     </section>
 
-    <section>
-        <div class="row g-4">
-            <div class="col-lg-4">
-                <div class="page-card h-100">
-                    <div class="section-heading">Account tools</div>
-                    <h3 class="h5">Assets</h3>
-                    <p class="text-muted">Manage letterheads, logos and signatures for reuse across your document workflows.</p>
-                    <a href="{{ route('assets.index') }}" class="btn btn-sm btn-outline-dark rounded-pill px-3">Open Assets</a>
-                </div>
-            </div>
-
-            <div class="col-lg-4">
-                <div class="page-card h-100">
-                    <div class="section-heading">Administration</div>
-                    <h3 class="h5">Users</h3>
-                    <p class="text-muted">Keep user management available without pushing it ahead of the main product flow.</p>
-                    <a href="{{ route('users.index') }}" class="btn btn-sm btn-outline-dark rounded-pill px-3">Open Users</a>
-                </div>
-            </div>
-
-            <div class="col-lg-4">
-                <div class="page-card h-100">
-                    <div class="section-heading">Configuration</div>
-                    <h3 class="h5">Settings</h3>
-                    <p class="text-muted">Maintain a clean settings area while leaving space for pricing and account upgrades later.</p>
-                    <a href="{{ route('settings.index') }}" class="btn btn-sm btn-outline-dark rounded-pill px-3">Open Settings</a>
-                </div>
-            </div>
-        </div>
-    </section>
 </div>
 @endsection
