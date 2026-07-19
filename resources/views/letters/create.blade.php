@@ -17,22 +17,7 @@
         @csrf
 
         <div class="row g-3">
-            <div class="col-md-6">
-                <label for="title" class="form-label">Internal title</label>
-                <input
-                    type="text"
-                    name="title"
-                    id="title"
-                    class="form-control @error('title') is-invalid @enderror"
-                    value="{{ old('title') }}"
-                    placeholder="Optional internal reference"
-                >
-                @error('title')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <label for="letter_date" class="form-label">Date</label>
                 <input
                     type="date"
@@ -42,21 +27,6 @@
                     value="{{ old('letter_date', now()->format('Y-m-d')) }}"
                 >
                 @error('letter_date')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-md-3">
-                <label for="status" class="form-label">Status</label>
-                <select
-                    name="status"
-                    id="status"
-                    class="form-select @error('status') is-invalid @enderror"
-                >
-                    <option value="draft" {{ old('status', 'draft') === 'draft' ? 'selected' : '' }}>Draft</option>
-                    <option value="done" {{ old('status') === 'done' ? 'selected' : '' }}>Done</option>
-                </select>
-                @error('status')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
@@ -265,6 +235,61 @@
                 @error('body_html')
                     <div class="text-danger small mt-1">{{ $message }}</div>
                 @enderror
+            </div>
+
+            <div class="col-12">
+                <div class="border rounded p-3 bg-light">
+                    <h3 class="h6 mb-1">Sign-off</h3>
+                    <p class="text-muted small mb-3">
+                        How the letter closes. The signature (if attached above) and writer details render beneath this.
+                    </p>
+
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label for="sign_off" class="form-label">Closing</label>
+                            <input
+                                type="text"
+                                name="sign_off"
+                                id="sign_off"
+                                class="form-control @error('sign_off') is-invalid @enderror"
+                                value="{{ old('sign_off', 'Yours faithfully') }}"
+                            >
+                            @error('sign_off')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="writer_name" class="form-label">Writer name</label>
+                            <input
+                                type="text"
+                                name="writer_name"
+                                id="writer_name"
+                                class="form-control @error('writer_name') is-invalid @enderror"
+                                value="{{ old('writer_name') }}"
+                                placeholder="e.g. Alan Jackson"
+                            >
+                            @error('writer_name')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="writer_position" class="form-label">Writer position</label>
+                            <input
+                                type="text"
+                                name="writer_position"
+                                id="writer_position"
+                                class="form-control @error('writer_position') is-invalid @enderror"
+                                value="{{ old('writer_position') }}"
+                                placeholder="e.g. Head of Operations"
+                            >
+                            @error('writer_position')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 

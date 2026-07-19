@@ -18,6 +18,7 @@
     $scaledContentHeight = $contentHeight * $previewScale;
 
     $letterheadUrl = $letterhead ? asset('storage/' . $letterhead->file_path) : null;
+    $signatureUrl = $signature ? asset('storage/' . $signature->file_path) : null;
     $displayDate = !empty($draft['letter_date'])
         ? \Illuminate\Support\Carbon::parse($draft['letter_date'])->format('d M Y')
         : now()->format('d M Y');
@@ -236,6 +237,10 @@
         page-break-inside: avoid;
     }
 
+    .sign-off-text {
+        margin: 0 0 10pt 0;
+    }
+
     .signature-image {
         display: block;
         width: 110pt;
@@ -243,8 +248,18 @@
         margin: 0 0 6pt 0;
     }
 
+    .signature-space {
+        display: block;
+        width: 110pt;
+        height: 48pt;
+    }
+
     .signature-name {
         font-weight: bold;
+    }
+
+    .writer-position {
+        color: #444;
     }
 
     .preview-note {
@@ -377,11 +392,25 @@
 
                         {!! $draft['body_html'] !!}
 
-                        @if($signature)
-                            <div class="signature-block">
-                                <p class="signature-name">{{ $signature->name }}</p>
-                            </div>
-                        @endif
+                        <div class="signature-block">
+                            @if(!empty($draft['sign_off']))
+                                <p class="sign-off-text">{{ $draft['sign_off'] }}</p>
+                            @endif
+
+                            @if($signatureUrl)
+                                <img class="signature-image" src="{{ $signatureUrl }}" alt="Signature">
+                            @else
+                                <div class="signature-space"></div>
+                            @endif
+
+                            @if(!empty($draft['writer_name']))
+                                <div class="signature-name">{{ $draft['writer_name'] }}</div>
+                            @endif
+
+                            @if(!empty($draft['writer_position']))
+                                <div class="writer-position">{{ $draft['writer_position'] }}</div>
+                            @endif
+                        </div>
                     </div>
                 </div>
             </div>

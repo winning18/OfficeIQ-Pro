@@ -12,4 +12,13 @@ class LetterFlowController extends Controller
 
         return redirect()->route('guest-letter.start');
     }
+
+    public function recent()
+    {
+        if (auth()->check()) {
+            return redirect()->route('letters.index');
+        }
+
+        return redirect()->route('guest-letter.recent');
+    }
 }

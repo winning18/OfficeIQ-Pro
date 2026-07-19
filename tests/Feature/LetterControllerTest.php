@@ -64,14 +64,15 @@ class LetterControllerTest extends TestCase
         ]);
 
         $response = $this->post(route('letters.store'), [
-            'title' => 'Welcome Letter',
             'subject' => 'Welcome to OfficeIQ',
             'recipient_name' => 'Jane Client',
             'recipient_email' => 'jane@example.com',
             'recipient_company' => 'Client Co',
             'recipient_address' => '123 Main Street',
             'body_html' => '<p>Hello Jane, welcome aboard.</p>',
-            'status' => 'draft',
+            'sign_off' => 'Yours faithfully',
+            'writer_name' => 'Alan Jackson',
+            'writer_position' => 'Head of Operations',
             'letterhead_asset_id' => $letterhead->id,
             'logo_asset_id' => $logo->id,
             'signature_asset_id' => $signature->id,
@@ -81,13 +82,15 @@ class LetterControllerTest extends TestCase
         $response->assertSessionHas('success');
 
         $this->assertDatabaseHas('letters', [
-            'title' => 'Welcome Letter',
             'subject' => 'Welcome to OfficeIQ',
             'recipient_name' => 'Jane Client',
             'recipient_email' => 'jane@example.com',
             'recipient_company' => 'Client Co',
             'recipient_address' => '123 Main Street',
             'status' => 'draft',
+            'sign_off' => 'Yours faithfully',
+            'writer_name' => 'Alan Jackson',
+            'writer_position' => 'Head of Operations',
             'letterhead_asset_id' => $letterhead->id,
             'logo_asset_id' => $logo->id,
             'signature_asset_id' => $signature->id,

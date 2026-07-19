@@ -86,22 +86,20 @@ class AssetController extends Controller
             $data['original_width'] = $currentWidth;
             $data['original_height'] = $currentHeight;
 
-            $contentX = max(0, (int) ($validated['content_x'] ?? $asset->content_x ?? 0));
-            $contentY = max(0, (int) ($validated['content_y'] ?? $asset->content_y ?? 0));
-            $contentWidth = max(1, (int) ($validated['content_width'] ?? $asset->content_width ?? $currentWidth ?? 1));
-            $contentHeight = max(1, (int) ($validated['content_height'] ?? $asset->content_height ?? $currentHeight ?? 1));
+            $contentX = (int) ($validated['content_x'] ?? $asset->content_x ?? 0);
+            $contentY = (int) ($validated['content_y'] ?? $asset->content_y ?? 0);
+            $contentWidth = (int) ($validated['content_width'] ?? $asset->content_width ?? $currentWidth ?? 1);
+            $contentHeight = (int) ($validated['content_height'] ?? $asset->content_height ?? $currentHeight ?? 1);
 
             if ($currentWidth && $currentHeight) {
-                if ($contentX >= $currentWidth) {
-                    $contentX = 0;
-                }
-
-                if ($contentY >= $currentHeight) {
-                    $contentY = 0;
-                }
-
-                $contentWidth = min($contentWidth, $currentWidth - $contentX);
-                $contentHeight = min($contentHeight, $currentHeight - $contentY);
+                [$contentX, $contentY, $contentWidth, $contentHeight] = $this->clampContentBox(
+                    $currentWidth,
+                    $currentHeight,
+                    $contentX,
+                    $contentY,
+                    $contentWidth,
+                    $contentHeight
+                );
             }
 
             $data['content_x'] = $contentX;
@@ -145,25 +143,18 @@ class AssetController extends Controller
                 $data['original_height'] = null;
             }
 
-            if (($validated['type'] ?? $asset->type) === 'letterhead' && !empty($data['original_width']) && !empty($data['original_height'])) {
+            if ($validated['type'] === 'letterhead' && !empty($data['original_width']) && !empty($data['original_height'])) {
                 $currentWidth = (int) $data['original_width'];
                 $currentHeight = (int) $data['original_height'];
 
-                $contentX = max(0, (int) ($validated['content_x'] ?? 0));
-                $contentY = max(0, (int) ($validated['content_y'] ?? 0));
-                $contentWidth = max(1, (int) ($validated['content_width'] ?? $currentWidth));
-                $contentHeight = max(1, (int) ($validated['content_height'] ?? $currentHeight));
-
-                if ($contentX >= $currentWidth) {
-                    $contentX = 0;
-                }
-
-                if ($contentY >= $currentHeight) {
-                    $contentY = 0;
-                }
-
-                $contentWidth = min($contentWidth, $currentWidth - $contentX);
-                $contentHeight = min($contentHeight, $currentHeight - $contentY);
+                [$contentX, $contentY, $contentWidth, $contentHeight] = $this->clampContentBox(
+                    $currentWidth,
+                    $currentHeight,
+                    (int) ($validated['content_x'] ?? 0),
+                    (int) ($validated['content_y'] ?? 0),
+                    (int) ($validated['content_width'] ?? $currentWidth),
+                    (int) ($validated['content_height'] ?? $currentHeight)
+                );
 
                 $data['canvas_width'] = $validated['canvas_width'] ?? $currentWidth;
                 $data['canvas_height'] = $validated['canvas_height'] ?? $currentHeight;
@@ -259,21 +250,14 @@ class AssetController extends Controller
             $canvasWidth = (int) ($validated['canvas_width'] ?? $originalWidth);
             $canvasHeight = (int) ($validated['canvas_height'] ?? $originalHeight);
 
-            $contentX = max(0, (int) ($validated['content_x'] ?? 0));
-            $contentY = max(0, (int) ($validated['content_y'] ?? 0));
-            $contentWidth = max(1, (int) ($validated['content_width'] ?? $originalWidth));
-            $contentHeight = max(1, (int) ($validated['content_height'] ?? $originalHeight));
-
-            if ($contentX >= $originalWidth) {
-                $contentX = 0;
-            }
-
-            if ($contentY >= $originalHeight) {
-                $contentY = 0;
-            }
-
-            $contentWidth = min($contentWidth, $originalWidth - $contentX);
-            $contentHeight = min($contentHeight, $originalHeight - $contentY);
+            [$contentX, $contentY, $contentWidth, $contentHeight] = $this->clampContentBox(
+                $originalWidth,
+                $originalHeight,
+                (int) ($validated['content_x'] ?? 0),
+                (int) ($validated['content_y'] ?? 0),
+                (int) ($validated['content_width'] ?? $originalWidth),
+                (int) ($validated['content_height'] ?? $originalHeight)
+            );
 
             $data['canvas_width'] = $canvasWidth;
             $data['canvas_height'] = $canvasHeight;

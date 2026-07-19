@@ -36,6 +36,10 @@
             page-break-inside: avoid;
         }
 
+        .sign-off-text {
+            margin: 0 0 10pt 0;
+        }
+
         .signature-image {
             display: block;
             width: 110pt;
@@ -43,8 +47,18 @@
             margin: 0 0 6pt 0;
         }
 
-        .signature-name {
+        .signature-space {
+            display: block;
+            width: 110pt;
+            height: 48pt;
+        }
+
+        .writer-name {
             font-weight: bold;
+        }
+
+        .writer-position {
+            color: #444;
         }
     </style>
 </head>
@@ -66,12 +80,25 @@
     {!! $continuationBodyHtml !!}
 </div>
 
-@if($signatureDataUri)
-    <div class="signature-block">
+<div class="signature-block">
+    @if($letter->sign_off)
+        <p class="sign-off-text">{{ $letter->sign_off }}</p>
+    @endif
+
+    @if($signatureDataUri)
         <img class="signature-image" src="{{ $signatureDataUri }}" alt="Signature">
-        <div class="signature-name">OfficeIQ</div>
-    </div>
-@endif
+    @else
+        <div class="signature-space"></div>
+    @endif
+
+    @if($letter->writer_name)
+        <div class="writer-name">{{ $letter->writer_name }}</div>
+    @endif
+
+    @if($letter->writer_position)
+        <div class="writer-position">{{ $letter->writer_position }}</div>
+    @endif
+</div>
 
 <script type="text/php">
 if (isset($pdf)) {
