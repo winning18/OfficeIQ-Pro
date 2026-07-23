@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\Letter;
+use App\Services\LetterPageMetrics;
+use App\Services\LetterPdfPaginator;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -67,56 +69,6 @@ public function start(Request $request)
         );
 
         $request->session()->put('guest_letter_letterhead_id', $asset->id);
-
-        return redirect()->route('guest-letter.calibrate');
-    }
-
-    public function showCalibration(Request $request)
-    {
-        $guestToken = $this->guestToken($request);
-        $letterheadId = $request->session()->get('guest_letter_letterhead_id');
-
-        $letterhead = Asset::temporary()
-            ->ownedBySession($guestToken)
-            ->notExpired()
-            ->where('type', 'letterhead')
-            ->find($letterheadId);
-
-        return view('guest-letter.calibrate', [
-            'pageTitle' => 'Calibrate Letterhead',
-            'guestToken' => $guestToken,
-            'letterhead' => $letterhead,
-        ]);
-    }
-
-    public function storeCalibration(Request $request)
-    {
-        $guestToken = $this->guestToken($request);
-        $letterheadId = $request->session()->get('guest_letter_letterhead_id');
-
-        $validated = $request->validate([
-            'canvas_width' => ['required', 'integer', 'min:1'],
-            'canvas_height' => ['required', 'integer', 'min:1'],
-            'content_x' => ['required', 'integer', 'min:0'],
-            'content_y' => ['required', 'integer', 'min:0'],
-            'content_width' => ['required', 'integer', 'min:1'],
-            'content_height' => ['required', 'integer', 'min:1'],
-        ]);
-
-        $letterhead = Asset::temporary()
-            ->ownedBySession($guestToken)
-            ->notExpired()
-            ->where('type', 'letterhead')
-            ->findOrFail($letterheadId);
-
-        $letterhead->update([
-            'canvas_width' => $validated['canvas_width'],
-            'canvas_height' => $validated['canvas_height'],
-            'content_x' => $validated['content_x'],
-            'content_y' => $validated['content_y'],
-            'content_width' => $validated['content_width'],
-            'content_height' => $validated['content_height'],
-        ]);
 
         return redirect()->route('guest-letter.signature');
     }
@@ -200,12 +152,12 @@ public function start(Request $request)
             'salutation' => ['nullable', 'string', 'max:255'],
             'subject' => ['required', 'string', 'max:255'],
             'body_html' => ['required', 'string'],
-            'sign_off' => ['nullable', 'string', 'max:255'],
-            'writer_name' => ['nullable', 'string', 'max:255'],
-            'writer_position' => ['nullable', 'string', 'max:255'],
+            'sign_off' => ['required', 'string', 'max:255'],
+            'writer_name' => ['required', 'string', 'max:255'],
+            'writer_position' => ['required', 'string', 'max:255'],
         ]);
 
-        $validated['sign_off'] = $validated['sign_off'] ?: 'Yours faithfully';
+        $validated['sign_off'] = $validated['sign_off'] ?: 'Yours faithfully,';
 
         $request->session()->put('guest_letter_draft', $validated);
 
@@ -231,7 +183,7 @@ public function start(Request $request)
         'draft' => $draft,
         'letterhead' => $letterhead,
         'signature' => $signature,
-        'page' => $this->guestPageLayout($letterhead),
+        'metrics' => LetterPageMetrics::compute($letterhead),
     ]);
 }
 
@@ -278,7 +230,7 @@ public function savePreview(Request $request)
         'salutation' => $draft['salutation'] ?? null,
         'body_html' => $draft['body_html'] ?? null,
         'letter_date' => $draft['letter_date'] ?? now()->toDateString(),
-        'sign_off' => $draft['sign_off'] ?? 'Yours faithfully',
+        'sign_off' => $draft['sign_off'] ?? 'Yours faithfully,',
         'writer_name' => $draft['writer_name'] ?? null,
         'writer_position' => $draft['writer_position'] ?? null,
     ]);
@@ -372,17 +324,33 @@ public function sendPreview(Request $request)
             'salutation' => ['nullable', 'string', 'max:255'],
             'subject' => ['required', 'string', 'max:255'],
             'body_html' => ['required', 'string'],
-            'sign_off' => ['nullable', 'string', 'max:255'],
-            'writer_name' => ['nullable', 'string', 'max:255'],
-            'writer_position' => ['nullable', 'string', 'max:255'],
+            'sign_off' => ['required', 'string', 'max:255'],
+            'writer_name' => ['required', 'string', 'max:255'],
+            'writer_position' => ['required', 'string', 'max:255'],
         ]);
 
-        $validated['sign_off'] = $validated['sign_off'] ?: 'Yours faithfully';
+        $validated['sign_off'] = $validated['sign_off'] ?: 'Yours faithfully,';
 
         $letter->update($validated);
 
         return redirect()->route('guest-letter.recent')
             ->with('success', 'Letter updated.');
+    }
+
+    public function previewRecent(Request $request, Letter $letter)
+    {
+        $this->authorizeGuestLetter($request, $letter);
+
+        $letter->load(['letterheadAsset', 'signatureAsset']);
+
+        return view('guest-letter.recent-preview', [
+            'pageTitle' => 'Preview Letter',
+            'letter' => $letter,
+            'draft' => $this->letterToDraftArray($letter),
+            'letterhead' => $letter->letterheadAsset,
+            'signature' => $letter->signatureAsset,
+            'metrics' => LetterPageMetrics::compute($letter->letterheadAsset),
+        ]);
     }
 
     public function downloadRecent(Request $request, Letter $letter)
@@ -483,27 +451,162 @@ public function sendPreview(Request $request)
         return [$letterhead, $signature];
     }
 
-    protected function guestPageLayout(?Asset $letterhead): array
+    protected function guestLetterHeaderHeight(array $draft, string $displayDate, float $width, LetterPdfPaginator $paginator): float
     {
-        return [
-            'width' => $letterhead?->canvas_width ?: $letterhead?->original_width ?: 1240,
-            'height' => $letterhead?->canvas_height ?: $letterhead?->original_height ?: 1754,
-            'content_x' => $letterhead?->content_x ?? 120,
-            'content_y' => $letterhead?->content_y ?? 160,
-            'content_width' => $letterhead?->content_width ?? 1000,
-            'content_height' => $letterhead?->content_height ?? 1350,
+        $lineHeight = $paginator->lineHeightFor(12);
+        $height = $paginator->countLines($displayDate, $width) * $lineHeight + 18; // date-row
+
+        // The recipient block can render as up to three separate <p> fields
+        // (name, company, address), each with its own 8pt margin-bottom in the
+        // real CSS — only the LAST field's margin-bottom collapses with the
+        // wrapping .pdf-recipient div's own 18pt margin-bottom (18 > 8, so the
+        // collapsed value is 18, not 8+18). Undercounting the intermediate 8pt
+        // gaps between fields when 2+ are present understates the header's
+        // real rendered height, which then overstates how much room is
+        // actually left for the body on page 1.
+        $recipientFieldLineCounts = [
+            $paginator->countLines($draft['recipient_name'] ?? '', $width),
         ];
+        if (!empty($draft['recipient_company'])) {
+            $recipientFieldLineCounts[] = $paginator->countLines($draft['recipient_company'], $width);
+        }
+        if (!empty($draft['recipient_address'])) {
+            $addressLines = 0;
+            foreach (explode("\n", $draft['recipient_address']) as $line) {
+                if (trim($line) !== '') {
+                    $addressLines += $paginator->countLines($line, $width);
+                }
+            }
+            if ($addressLines > 0) {
+                $recipientFieldLineCounts[] = $addressLines;
+            }
+        }
+
+        $lastFieldIndex = count($recipientFieldLineCounts) - 1;
+        foreach ($recipientFieldLineCounts as $index => $lines) {
+            $height += $lines * $lineHeight;
+            $height += $index === $lastFieldIndex ? 18 : 8;
+        }
+
+        if (!empty($draft['salutation'])) {
+            $height += $paginator->countLines($draft['salutation'], $width) * $lineHeight + 12;
+        }
+
+        $subjectLineHeight = $paginator->lineHeightFor(14);
+        $height += $paginator->countLines($draft['subject'] ?? '', $width, 14) * $subjectLineHeight + 14;
+
+        return $height;
+    }
+
+    protected function assetDataUri(?Asset $asset): ?string
+    {
+        if (!$asset || empty($asset->file_path)) {
+            return null;
+        }
+
+        $absolutePath = public_path('storage/' . $asset->file_path);
+        if (!file_exists($absolutePath)) {
+            return null;
+        }
+
+        $mime = mime_content_type($absolutePath) ?: 'image/png';
+
+        return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($absolutePath));
+    }
+
+    /**
+     * @return array{0: string, 1: float} [html, estimatedHeightPt]
+     */
+    protected function buildSignatureBlock(array $draft, ?Asset $signature): array
+    {
+        $signatureDataUri = $this->assetDataUri($signature);
+
+        $imageHeight = 48.0;
+        if ($signatureDataUri && $signature?->original_width && $signature->original_height) {
+            $imageHeight = 110 * ($signature->original_height / $signature->original_width);
+        }
+
+        $height = 14.0; // padding-top
+        if (!empty($draft['sign_off'])) {
+            $height += 13.8 + 6; // line + margin-bottom
+        }
+        $height += $imageHeight + 4;
+        if (!empty($draft['writer_name'])) {
+            $height += 13.8;
+        }
+        if (!empty($draft['writer_position'])) {
+            $height += 13.8;
+        }
+
+        $html = '<div class="pdf-signature-block">';
+
+        if (!empty($draft['sign_off'])) {
+            $html .= '<p class="pdf-sign-off-text">' . e($draft['sign_off']) . '</p>';
+        }
+
+        if ($signatureDataUri) {
+            $html .= '<img class="pdf-signature-image" src="' . $signatureDataUri . '" alt="Signature">';
+        } else {
+            $html .= '<div class="pdf-signature-space"></div>';
+        }
+
+        if (!empty($draft['writer_name'])) {
+            $html .= '<div class="pdf-signature-name">' . e($draft['writer_name']) . '</div>';
+        }
+
+        if (!empty($draft['writer_position'])) {
+            $html .= '<div class="pdf-writer-position">' . e($draft['writer_position']) . '</div>';
+        }
+
+        $html .= '</div>';
+
+        return [$html, $height];
     }
 
     protected function buildGuestLetterPdf(array $draft, ?Asset $letterhead, ?Asset $signature)
     {
-        return Pdf::loadView('guest-letter.pdf', [
+        $metrics = LetterPageMetrics::compute($letterhead);
+        $displayDate = !empty($draft['letter_date'])
+            ? \Illuminate\Support\Carbon::parse($draft['letter_date'])->format('d M Y')
+            : now()->format('d M Y');
+
+        [$signatureHtml, $signatureHeight] = $this->buildSignatureBlock($draft, $signature);
+
+        $firstWidth = $metrics['pageWidth'] - $metrics['marginLeft'] - $metrics['marginRight'];
+
+        // DomPDF's own automatic page-break search prefers breaking between
+        // paragraphs even when that leaves most of a page blank, so the body is
+        // pre-split into page-sized fragments here by measuring real text height
+        // with DomPDF's own font metrics (see LetterPdfPaginator) instead.
+        $paginator = new LetterPdfPaginator();
+
+        // The date/recipient/salutation/subject header renders above the body
+        // inside the SAME calibrated box on page 1, so its height must be
+        // subtracted from the body's budget there or the body would overflow
+        // the box by however much room the header actually takes.
+        $headerHeight = $this->guestLetterHeaderHeight($draft, $displayDate, $firstWidth, $paginator);
+
+        $pages = $paginator->paginate(
+            bodyHtml: $draft['body_html'] ?? '',
+            firstWidth: $firstWidth,
+            firstHeight: max($metrics['pageHeight'] - $metrics['marginTop'] - $metrics['marginBottom'] - $headerHeight, 0),
+            continuationWidth: $metrics['pageWidth'] - $metrics['continuationLeft'] - $metrics['continuationRight'],
+            continuationHeight: $metrics['pageHeight'] - $metrics['continuationTop'] - $metrics['continuationBottom'],
+            signatureHtml: $signatureHtml,
+            signatureHeight: $signatureHeight,
+        );
+
+        $pdf = Pdf::loadView('guest-letter.pdf', [
             'draft' => $draft,
-            'letterhead' => $letterhead,
-            'signature' => $signature,
-            'page' => $this->guestPageLayout($letterhead),
-            'pages' => $this->paginateLetterForPdf($draft),
+            'metrics' => $metrics,
+            'displayDate' => $displayDate,
+            'letterheadDataUri' => $this->assetDataUri($letterhead),
+            'pages' => $pages,
         ])->setPaper('a4', 'portrait');
+
+        $pdf->getDomPDF()->set_option('isPhpEnabled', true);
+
+        return $pdf;
     }
 
     protected function createGuestAsset(array $validated, UploadedFile $file, string $guestToken): Asset
@@ -568,92 +671,6 @@ public function sendPreview(Request $request)
         return Asset::create($data);
     }
 
-    protected function paginateLetterForPdf(array $draft): array
-{
-    $blocks = [];
-
-    $push = function (?string $html) use (&$blocks) {
-        $html = trim((string) $html);
-        if ($html !== '') {
-            $blocks[] = $html;
-        }
-    };
-
-    $push('<p class="pdf-date">'.e(
-        !empty($draft['letter_date'])
-            ? \Illuminate\Support\Carbon::parse($draft['letter_date'])->format('d M Y')
-            : now()->format('d M Y')
-    ).'</p>');
-
-    if (!empty($draft['recipient_name'])) {
-        $push('<p>'.e($draft['recipient_name']).'</p>');
-    }
-
-    if (!empty($draft['recipient_company'])) {
-        $push('<p>'.e($draft['recipient_company']).'</p>');
-    }
-
-    if (!empty($draft['recipient_email'])) {
-        $push('<p>'.e($draft['recipient_email']).'</p>');
-    }
-
-    if (!empty($draft['recipient_address'])) {
-        $push('<p>'.nl2br(e($draft['recipient_address'])).'</p>');
-    }
-
-    if (!empty($draft['salutation'])) {
-        $push('<p>'.e($draft['salutation']).'</p>');
-    }
-
-    if (!empty($draft['subject'])) {
-        $push('<p class="pdf-subject">'.e($draft['subject']).'</p>');
-    }
-
-    $bodyHtml = trim((string) ($draft['body_html'] ?? ''));
-    if ($bodyHtml !== '') {
-        preg_match_all('/<(p|ul|ol|h1|h2|h3|h4|blockquote|table)[^>]*>.*?<\/\1>/si', $bodyHtml, $matches);
-
-        if (!empty($matches[0])) {
-            foreach ($matches[0] as $blockHtml) {
-                $push($blockHtml);
-            }
-        } else {
-            $push($bodyHtml);
-        }
-    }
-
-    
-    $pages = [];
-    $current = [];
-    $currentLength = 0;
-
-    $firstPageLimit = 3600;
-    $continuationLimit = 4300;
-
-    foreach ($blocks as $index => $block) {
-        $blockLength = mb_strlen(strip_tags($block));
-        $limit = empty($pages) ? $firstPageLimit : $continuationLimit;
-
-        if (($currentLength + $blockLength) > $limit && !empty($current)) {
-            $pages[] = $current;
-            $current = [$block];
-            $currentLength = $blockLength;
-        } else {
-            $current[] = $block;
-            $currentLength += $blockLength;
-        }
-    }
-
-    if (!empty($current)) {
-        $pages[] = $current;
-    }
-
-    if (empty($pages)) {
-        $pages[] = [];
-    }
-
-    return $pages;
-}
 }
 
 

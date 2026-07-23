@@ -37,7 +37,6 @@
                         <th>Recipient</th>
                         <th>Status</th>
                         <th>Created</th>
-                        <th>Expires</th>
                         <th class="text-end">Actions</th>
                     </tr>
                 </thead>
@@ -66,38 +65,24 @@
                                     {{ $letter->created_at->format('Y-m-d H:i') }}
                                 </div>
                             </td>
-                            <td>
-                                @if($letter->expires_at)
-                                    <div class="small">
-                                        {{ $letter->expires_at->format('Y-m-d H:i') }}
-                                    </div>
-                                    @php
-                                        $minutes = now()->diffInMinutes($letter->expires_at, false);
-                                    @endphp
-                                    <div class="text-muted small">
-                                        @if($minutes > 0)
-                                            Expires in ~{{ $minutes }} min
-                                        @else
-                                            Expired
-                                        @endif
-                                    </div>
-                                @else
-                                    <div class="text-muted small">No expiry</div>
-                                @endif
-                            </td>
                             <td class="text-end">
                                 <div class="btn-group btn-group-sm" role="group">
-                                    {{-- Edit guest letter (optional if you add editRecent) --}}
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-dark letter-preview-trigger"
+                                        data-preview-url="{{ route('guest-letter.recent.preview', $letter) }}"
+                                    >
+                                        Preview
+                                    </button>
+
                                     <a href="{{ route('guest-letter.recent.edit', $letter) }}" class="btn btn-outline-secondary">
                                         Edit
                                     </a>
 
-                                    {{-- Download guest letter (wire to your PDF logic) --}}
                                     <a href="{{ route('guest-letter.recent.download', $letter) }}" class="btn btn-outline-primary">
                                         Download
                                     </a>
 
-                                    {{-- Send guest letter (wire to your send logic) --}}
                                     <form action="{{ route('guest-letter.recent.send', $letter) }}" method="POST">
                                         @csrf
                                         <button type="submit" class="btn btn-outline-dark">
@@ -105,7 +90,6 @@
                                         </button>
                                     </form>
 
-                                    {{-- Delete guest letter --}}
                                     <form
                                         action="{{ route('guest-letter.recent.destroy', $letter) }}"
                                         method="POST"
@@ -126,4 +110,50 @@
         </div>
     @endif
 </div>
+
+<div class="modal fade" id="letterPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Letter preview</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <iframe id="letterPreviewModalFrame" src="" style="width: 100%; height: 80vh; border: 0;"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('letterPreviewModal');
+    const modalFrame = document.getElementById('letterPreviewModalFrame');
+    if (!modalEl || !modalFrame) return;
+
+    const modal = new bootstrap.Modal(modalEl);
+    let pendingUrl = null;
+
+    document.querySelectorAll('.letter-preview-trigger').forEach(function (trigger) {
+        trigger.addEventListener('click', function () {
+            pendingUrl = trigger.dataset.previewUrl;
+            modal.show();
+        });
+    });
+
+    // Load the iframe only once the modal is fully visible — the preview page's
+    // pagination math measures element heights, which read as zero while an
+    // ancestor is still display:none during the modal's fade-in.
+    modalEl.addEventListener('shown.bs.modal', function () {
+        if (pendingUrl) {
+            modalFrame.src = pendingUrl;
+            pendingUrl = null;
+        }
+    });
+
+    modalEl.addEventListener('hidden.bs.modal', function () {
+        modalFrame.src = '';
+    });
+});
+</script>
 @endsection

@@ -24,9 +24,6 @@ Route::prefix('guest-letter')->name('guest-letter.')->group(function () {
     Route::get('/letterhead', [GuestLetterWizardController::class, 'showLetterheadUpload'])->name('letterhead');
     Route::post('/letterhead', [GuestLetterWizardController::class, 'storeLetterhead'])->name('letterhead.store');
 
-    Route::get('/calibrate', [GuestLetterWizardController::class, 'showCalibration'])->name('calibrate');
-    Route::post('/calibrate', [GuestLetterWizardController::class, 'storeCalibration'])->name('calibrate.store');
-
     Route::get('/signature', [GuestLetterWizardController::class, 'showSignatureUpload'])->name('signature');
     Route::post('/signature', [GuestLetterWizardController::class, 'storeSignature'])->name('signature.store');
 
@@ -41,6 +38,7 @@ Route::prefix('guest-letter')->name('guest-letter.')->group(function () {
     Route::get('/recent', [GuestLetterWizardController::class, 'recent'])->name('recent');
     Route::get('/recent/{letter}/edit', [GuestLetterWizardController::class, 'editRecent'])->name('recent.edit');
     Route::put('/recent/{letter}', [GuestLetterWizardController::class, 'updateRecent'])->name('recent.update');
+    Route::get('/recent/{letter}/preview', [GuestLetterWizardController::class, 'previewRecent'])->name('recent.preview');
     Route::get('/recent/{letter}/download', [GuestLetterWizardController::class, 'downloadRecent'])->name('recent.download');
     Route::post('/recent/{letter}/send', [GuestLetterWizardController::class, 'sendRecent'])->name('recent.send');
     Route::delete('/recent/{letter}', [GuestLetterWizardController::class, 'destroyRecent'])->name('recent.destroy');

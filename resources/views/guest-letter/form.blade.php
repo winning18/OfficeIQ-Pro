@@ -17,61 +17,63 @@
         @csrf
 
         <div class="row g-3">
-            <div class="col-md-4">
-                <label for="letter_date" class="form-label">Date</label>
-                <input
-                    type="date"
-                    name="letter_date"
-                    id="letter_date"
-                    class="form-control @error('letter_date') is-invalid @enderror"
-                    value="{{ old('letter_date', $draft['letter_date'] ?? now()->format('Y-m-d')) }}"
-                >
-                @error('letter_date')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
             <div class="col-md-6">
-                <label for="recipient_name" class="form-label">Recipient name</label>
-                <input
-                    type="text"
-                    name="recipient_name"
-                    id="recipient_name"
-                    class="form-control @error('recipient_name') is-invalid @enderror"
-                    value="{{ old('recipient_name', $draft['recipient_name'] ?? '') }}"
-                    required
-                >
-                @error('recipient_name')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
+                <div class="mb-3">
+                    <label for="letter_date" class="form-label">Date</label>
+                    <input
+                        type="date"
+                        name="letter_date"
+                        id="letter_date"
+                        class="form-control @error('letter_date') is-invalid @enderror"
+                        value="{{ old('letter_date', $draft['letter_date'] ?? now()->format('Y-m-d')) }}"
+                    >
+                    @error('letter_date')
+                        <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
+                </div>
 
-            <div class="col-md-6">
-                <label for="recipient_email" class="form-label">Recipient email</label>
-                <input
-                    type="email"
-                    name="recipient_email"
-                    id="recipient_email"
-                    class="form-control @error('recipient_email') is-invalid @enderror"
-                    value="{{ old('recipient_email', $draft['recipient_email'] ?? '') }}"
-                >
-                @error('recipient_email')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
+                <div class="mb-3">
+                    <label for="recipient_name" class="form-label">Recipient name</label>
+                    <input
+                        type="text"
+                        name="recipient_name"
+                        id="recipient_name"
+                        class="form-control @error('recipient_name') is-invalid @enderror"
+                        value="{{ old('recipient_name', $draft['recipient_name'] ?? '') }}"
+                        required
+                    >
+                    @error('recipient_name')
+                        <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
+                </div>
 
-            <div class="col-md-6">
-                <label for="recipient_company" class="form-label">Recipient company</label>
-                <input
-                    type="text"
-                    name="recipient_company"
-                    id="recipient_company"
-                    class="form-control @error('recipient_company') is-invalid @enderror"
-                    value="{{ old('recipient_company', $draft['recipient_company'] ?? '') }}"
-                >
-                @error('recipient_company')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
+                <div class="mb-3">
+                    <label for="recipient_company" class="form-label">Recipient company</label>
+                    <input
+                        type="text"
+                        name="recipient_company"
+                        id="recipient_company"
+                        class="form-control @error('recipient_company') is-invalid @enderror"
+                        value="{{ old('recipient_company', $draft['recipient_company'] ?? '') }}"
+                    >
+                    @error('recipient_company')
+                        <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="recipient_email" class="form-label">Recipient email</label>
+                    <input
+                        type="email"
+                        name="recipient_email"
+                        id="recipient_email"
+                        class="form-control @error('recipient_email') is-invalid @enderror"
+                        value="{{ old('recipient_email', $draft['recipient_email'] ?? '') }}"
+                    >
+                    @error('recipient_email')
+                        <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
+                </div>
             </div>
 
             <div class="col-md-6">
@@ -79,15 +81,19 @@
                 <textarea
                     name="recipient_address"
                     id="recipient_address"
-                    rows="3"
+                    rows="9"
                     class="form-control @error('recipient_address') is-invalid @enderror"
                 >{{ old('recipient_address', $draft['recipient_address'] ?? '') }}</textarea>
                 @error('recipient_address')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
+                
             </div>
-
+            
             <div class="col-12">
+              <br>
+              <br>
+              
                 <label for="salutation" class="form-label">Salutation</label>
                 <input
                     type="text"
@@ -149,51 +155,8 @@
             </div>
 
             <div class="col-12">
-                <label class="form-label">Letter body</label>
-
-                <div class="border rounded overflow-hidden @error('body_html') border-danger @enderror">
-                    <div class="btn-toolbar gap-2 p-2 border-bottom bg-light" role="toolbar" aria-label="Letter formatting toolbar">
-                        <div class="btn-group btn-group-sm" role="group">
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="bold"><strong>B</strong></button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="italic"><em>I</em></button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="underline"><u>U</u></button>
-                        </div>
-
-                        <div class="btn-group btn-group-sm" role="group">
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="insertUnorderedList">• List</button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="insertOrderedList">1. List</button>
-                        </div>
-
-                        <div class="btn-group btn-group-sm" role="group">
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="justifyLeft">Left</button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="justifyCenter">Center</button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="justifyRight">Right</button>
-                        </div>
-
-                        <div class="btn-group btn-group-sm" role="group">
-                            <button type="button" class="btn btn-outline-secondary" id="addParagraph">Paragraph</button>
-                            <button type="button" class="btn btn-outline-secondary" id="clearFormatting">Clear</button>
-                        </div>
-                    </div>
-
-                    <div
-                        id="body_editor"
-                        contenteditable="true"
-                        class="p-3"
-                        style="min-height: 260px; background: #fff; outline: none;"
-                    >{!! old('body_html', $draft['body_html'] ?? '<p></p>') !!}</div>
-                </div>
-
-                <textarea
-                    name="body_html"
-                    id="body_html"
-                    class="d-none"
-                    required
-                >{{ old('body_html', $draft['body_html'] ?? '') }}</textarea>
-
-                @error('body_html')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
+              <br>
+                @include('partials.letter-body-editor', ['bodyHtmlValue' => old('body_html', $draft['body_html'] ?? '<p></p>')])
             </div>
 
             <div class="col-12">
@@ -210,8 +173,9 @@
                                 type="text"
                                 name="sign_off"
                                 id="sign_off"
+                                required
                                 class="form-control @error('sign_off') is-invalid @enderror"
-                                value="{{ old('sign_off', $draft['sign_off'] ?? 'Yours faithfully') }}"
+                                value="{{ old('sign_off', $draft['sign_off'] ?? 'Yours faithfully,') }}"
                             >
                             @error('sign_off')
                                 <div class="invalid-feedback">{{ $message }}</div>
@@ -224,6 +188,7 @@
                                 type="text"
                                 name="writer_name"
                                 id="writer_name"
+                                required
                                 class="form-control @error('writer_name') is-invalid @enderror"
                                 value="{{ old('writer_name', $draft['writer_name'] ?? '') }}"
                                 placeholder="e.g. Alan Jackson"
@@ -239,6 +204,7 @@
                                 type="text"
                                 name="writer_position"
                                 id="writer_position"
+                                required
                                 class="form-control @error('writer_position') is-invalid @enderror"
                                 value="{{ old('writer_position', $draft['writer_position'] ?? '') }}"
                                 placeholder="e.g. Head of Operations"
@@ -258,48 +224,4 @@
         </div>
     </form>
 </div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const form = document.getElementById('letterForm');
-    const editor = document.getElementById('body_editor');
-    const hidden = document.getElementById('body_html');
-    const buttons = document.querySelectorAll('.editor-btn');
-    const paragraphButton = document.getElementById('addParagraph');
-    const clearButton = document.getElementById('clearFormatting');
-
-    function syncEditor() {
-        hidden.value = editor.innerHTML.trim();
-    }
-
-    buttons.forEach(button => {
-        button.addEventListener('click', function () {
-            const command = this.dataset.command;
-            document.execCommand(command, false, null);
-            syncEditor();
-            editor.focus();
-        });
-    });
-
-    paragraphButton.addEventListener('click', function () {
-        document.execCommand('formatBlock', false, 'p');
-        syncEditor();
-        editor.focus();
-    });
-
-    clearButton.addEventListener('click', function () {
-        document.execCommand('removeFormat', false, null);
-        syncEditor();
-        editor.focus();
-    });
-
-    editor.addEventListener('input', syncEditor);
-
-    form.addEventListener('submit', function () {
-        syncEditor();
-    });
-
-    syncEditor();
-});
-</script>
 @endsection

@@ -43,7 +43,7 @@
                 </div>
 
                 <div class="d-flex flex-wrap gap-2 justify-content-between pt-3">
-                    <a href="{{ route('guest-letter.calibrate') }}" class="btn btn-outline-secondary">
+                    <a href="{{ route('guest-letter.letterhead') }}" class="btn btn-outline-secondary">
                         Back
                     </a>
 

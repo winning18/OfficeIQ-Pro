@@ -22,6 +22,7 @@
             <table class="table align-middle mb-0">
                 <thead>
                     <tr>
+                        <th>Preview</th>
                         <th>Subject</th>
                         <th>Recipient</th>
                         <th>Status</th>
@@ -32,6 +33,18 @@
                 <tbody>
                     @foreach($letters as $letter)
                         <tr>
+                            <td>
+                                <button
+                                    type="button"
+                                    class="letter-thumb-trigger btn p-0 border-0 bg-transparent"
+                                    data-preview-url="{{ route('letters.show', $letter) }}"
+                                    aria-label="Preview {{ $letter->subject }}"
+                                >
+                                    <span class="letter-thumb">
+                                        <iframe src="{{ route('letters.show', $letter) }}" tabindex="-1" aria-hidden="true"></iframe>
+                                    </span>
+                                </button>
+                            </td>
                             <td>
                                 <div class="fw-semibold">{{ $letter->subject }}</div>
                                 @if($letter->title)
@@ -86,20 +99,6 @@
     </div>
 </td>
 
-
-@if($letter->recipient_email)
-    <form action="{{ route('letters.send', $letter) }}" method="POST" class="d-inline">
-        @csrf
-        <button type="submit" class="btn btn-sm btn-outline-success">
-            Send
-        </button>
-    </form>
-@else
-    <button type="button" class="btn btn-sm btn-outline-success" disabled>
-        Send
-    </button>
-@endif
-
                         </tr>
                     @endforeach
                 </tbody>
@@ -116,4 +115,80 @@
         </div>
     @endif
 </div>
+
+<div class="modal fade" id="letterPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Letter preview</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <iframe id="letterPreviewModalFrame" src="" style="width: 100%; height: 80vh; border: 0;"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.letter-thumb {
+    display: block;
+    width: 84px;
+    height: 112px;
+    overflow: hidden;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    background: #f8f9fa;
+    position: relative;
+    cursor: zoom-in;
+}
+
+.letter-thumb iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 700px;
+    height: 933px;
+    border: 0;
+    pointer-events: none;
+    transform: scale(0.12);
+    transform-origin: top left;
+}
+
+.letter-thumb-trigger:hover .letter-thumb {
+    border-color: #adb5bd;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('letterPreviewModal');
+    const modalFrame = document.getElementById('letterPreviewModalFrame');
+    if (!modalEl || !modalFrame) return;
+
+    const modal = new bootstrap.Modal(modalEl);
+    let pendingUrl = null;
+
+    document.querySelectorAll('.letter-thumb-trigger').forEach(function (trigger) {
+        trigger.addEventListener('click', function () {
+            pendingUrl = trigger.dataset.previewUrl;
+            modal.show();
+        });
+    });
+
+    // Load the iframe only once the modal is fully visible — the preview page's
+    // pagination math measures element heights, which read as zero while an
+    // ancestor is still display:none during the modal's fade-in.
+    modalEl.addEventListener('shown.bs.modal', function () {
+        if (pendingUrl) {
+            modalFrame.src = pendingUrl;
+            pendingUrl = null;
+        }
+    });
+
+    modalEl.addEventListener('hidden.bs.modal', function () {
+        modalFrame.src = '';
+    });
+});
+</script>
 @endsection

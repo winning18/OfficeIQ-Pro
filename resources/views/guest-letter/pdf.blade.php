@@ -1,269 +1,184 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <title>{{ $draft['subject'] ?? 'Letter' }}</title>
     <style>
-        @page {
-            margin: 0;
-        }
+    @page {
+        margin: {{ $metrics['continuationTop'] }}pt {{ $metrics['continuationRight'] }}pt {{ $metrics['continuationBottom'] }}pt {{ $metrics['continuationLeft'] }}pt;
+    }
 
-        html, body {
-            margin: 0;
-            padding: 0;
-        }
+    @page :first {
+        margin: {{ $metrics['marginTop'] }}pt {{ $metrics['marginRight'] }}pt {{ $metrics['marginBottom'] }}pt {{ $metrics['marginLeft'] }}pt;
+    }
 
-        body {
-            font-family: DejaVu Sans, sans-serif;
-            color: #111;
-            font-size: 12pt;
-            line-height: 1.55;
-        }
+    /* body only, not "html, body" — styling html and body with the same
+       margin:0/padding:0 rule triggers a DomPDF layout bug where a block that
+       lands as the sole content of a fresh page (e.g. the signature block
+       pushed to its own page) renders at x=0 instead of the page's margin,
+       overlapping the running header. Confirmed via isolated repro. */
+    body {
+        margin: 0;
+        padding: 0;
+        font-family: DejaVu Sans, sans-serif;
+        font-size: 12pt;
+        color: #111;
+        /* Unitless, not an explicit length — DomPDF's real rendered line pitch
+           for a unitless line-height is getFontHeight() * this number (its
+           own ascent/descent metrics, not font-size — confirmed empirically),
+           and giving it an explicit length instead makes it render at a
+           DIFFERENT, larger pitch again (also confirmed empirically) — so
+           this specific unitless value is what actually reproduces the pitch
+           LetterPageMetrics::compute()'s lineHeights are calculated to match.
+           The preview (a real browser, spec-compliant) needs the computed
+           explicit length instead — see partials/letter-preview.blade.php. */
+        line-height: 1.15;
+    }
 
-        p {
-            margin: 0 0 8pt 0;
-        }
+    .pdf-letterhead-bg {
+        position: absolute;
+        top: -{{ $metrics['marginTop'] }}pt;
+        left: -{{ $metrics['marginLeft'] }}pt;
+        width: {{ $metrics['pageWidth'] }}pt;
+        height: {{ $metrics['pageHeight'] }}pt;
+        z-index: -1;
+    }
 
-        ul, ol {
-            margin: 0 0 8pt 18pt;
-            padding: 0;
-        }
+    .pdf-letterhead-bg img {
+        display: block;
+        width: {{ $metrics['pageWidth'] }}pt;
+        height: {{ $metrics['pageHeight'] }}pt;
+    }
 
-        h1, h2, h3, h4 {
-            margin: 0 0 8pt 0;
-            line-height: 1.35;
-        }
+    p { margin: 0 0 8pt 0; }
+    ul, ol { margin: 0 0 8pt 18pt; padding: 0; }
+    h1, h2, h3 { margin: 0 0 8pt 0; font-weight: bold; }
+    h1 { font-size: 18pt; line-height: 1.3; }
+    h2 { font-size: 15pt; line-height: 1.3; }
+    h3 { font-size: 13pt; line-height: 1.3; }
+    img { max-width: 100%; height: auto; }
+    hr { margin: 8pt 0; border: none; border-top: 1px solid #ced4da; }
 
-        img {
-            max-width: 100%;
-            height: auto;
-        }
+    .pdf-date {
+        text-align: right;
+        margin-bottom: 18pt;
+    }
 
-        .pdf-page {
-            page-break-after: always;
-        }
+    .pdf-recipient {
+        margin-bottom: 18pt;
+    }
 
-        .pdf-page:last-child {
-            page-break-after: auto;
-        }
+    .pdf-salutation {
+        margin-bottom: 12pt;
+    }
 
-        .pdf-first-page {
-            position: relative;
-            width: 210mm;
-            height: 297mm;
-        }
+    .pdf-subject {
+        font-size: 14pt;
+        font-weight: bold;
+        line-height: 1.15;
+        margin-bottom: 14pt;
+    }
 
-        .pdf-first-letterhead {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 210mm;
-            height: 297mm;
-            z-index: 1;
-        }
+    .pdf-signature-block {
+        /* padding, not margin: margin-top collapses away when this block lands
+           as the first thing on a fresh continuation page (forced page break),
+           crowding it against the running header — padding survives that. */
+        padding-top: 14pt;
+        page-break-inside: avoid;
+    }
 
-        .pdf-first-letterhead img {
-            display: block;
-            width: 210mm;
-            height: 297mm;
-        }
+    .pdf-sign-off-text {
+        margin: 0 0 6pt 0;
+    }
 
-        .pdf-first-content {
-            position: absolute;
-            z-index: 2;
-            left: {{ (($page['content_x'] ?? 120) / ($page['width'] ?? 1240)) * 210 }}mm;
-            top: {{ (($page['content_y'] ?? 160) / ($page['height'] ?? 1754)) * 297 }}mm;
-            width: {{ (($page['content_width'] ?? 1000) / ($page['width'] ?? 1240)) * 210 }}mm;
-            height: {{ (($page['content_height'] ?? 1350) / ($page['height'] ?? 1754)) * 297 }}mm;
-            overflow: hidden;
-        }
+    .pdf-signature-image {
+        display: block;
+        width: 110pt;
+        height: auto;
+        margin: 0 0 4pt 0;
+    }
 
-        .pdf-continuation-page {
-            position: relative;
-            width: 210mm;
-            height: 297mm;
-        }
+    .pdf-signature-space {
+        display: block;
+        width: 110pt;
+        height: 48pt;
+    }
 
-        .pdf-continuation-header {
-            position: absolute;
-            top: 12mm;
-            left: 20mm;
-            right: 20mm;
-            font-size: 10pt;
-        }
+    .pdf-signature-name {
+        font-weight: bold;
+    }
 
-        .pdf-continuation-header table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .pdf-continuation-header td {
-            padding: 0;
-            vertical-align: top;
-        }
-
-        .pdf-continuation-header .left {
-            text-align: left;
-        }
-
-        .pdf-continuation-header .center {
-            text-align: center;
-        }
-
-        .pdf-continuation-header .right {
-            text-align: right;
-        }
-
-        .pdf-continuation-rule {
-            margin-top: 4mm;
-            border-top: 1px solid #999;
-        }
-
-        .pdf-continuation-content {
-    position: absolute;
-    top: 28mm;
-    left: 12mm;
-    width: 186mm;
-    height: 258mm;
-    overflow: hidden;
-}
-
-        .pdf-date {
-            text-align: right;
-            margin: 0 0 18pt 0;
-        }
-
-        .pdf-subject {
-            margin: 10pt 0 12pt 0;
-            font-size: 14pt;
-            font-weight: bold;
-            line-height: 1.35;
-        }
-
-        .pdf-signature-block {
-            margin-top: 28pt;
-            page-break-inside: avoid;
-        }
-
-        .pdf-sign-off-text {
-            margin: 0 0 10pt 0;
-        }
-
-        .pdf-signature-image {
-            display: block;
-            width: 110pt;
-            height: auto;
-            margin: 0 0 6pt 0;
-        }
-
-        .pdf-signature-space {
-            display: block;
-            width: 110pt;
-            height: 48pt;
-        }
-
-        .pdf-signature-name {
-            font-weight: bold;
-        }
-
-        .pdf-writer-position {
-            color: #444;
-        }
+    .pdf-writer-position {
+        color: #444;
+    }
     </style>
 </head>
 <body>
-@php
-    $displayDate = !empty($draft['letter_date'])
-        ? \Illuminate\Support\Carbon::parse($draft['letter_date'])->format('d M Y')
-        : now()->format('d M Y');
+@if($letterheadDataUri)
+    <div class="pdf-letterhead-bg">
+        <img src="{{ $letterheadDataUri }}" alt="Letterhead">
+    </div>
+@endif
 
-    $recipientName = $draft['recipient_name'] ?? '';
-    $totalPages = count($pages ?? []);
-@endphp
+<div class="pdf-date">{{ $displayDate }}</div>
 
-@foreach(($pages ?? [[]]) as $pageIndex => $pageBlocks)
-    @php
-        $pageNumber = $pageIndex + 1;
-    @endphp
-
-    @if($pageIndex === 0)
-        <div class="pdf-page pdf-first-page">
-            @if($letterhead)
-                <div class="pdf-first-letterhead">
-                    <img src="{{ public_path('storage/' . $letterhead->file_path) }}" alt="">
-                </div>
-            @endif
-
-            <div class="pdf-first-content">
-                @foreach($pageBlocks as $block)
-                    {!! $block !!}
-                @endforeach
-
-                @if($pageNumber === $totalPages)
-                    <div class="pdf-signature-block">
-                        @if(!empty($draft['sign_off']))
-                            <p class="pdf-sign-off-text">{{ $draft['sign_off'] }}</p>
-                        @endif
-
-                        @if($signature)
-                            <img class="pdf-signature-image" src="{{ public_path('storage/' . $signature->file_path) }}" alt="Signature">
-                        @else
-                            <div class="pdf-signature-space"></div>
-                        @endif
-
-                        @if(!empty($draft['writer_name']))
-                            <div class="pdf-signature-name">{{ $draft['writer_name'] }}</div>
-                        @endif
-
-                        @if(!empty($draft['writer_position']))
-                            <div class="pdf-writer-position">{{ $draft['writer_position'] }}</div>
-                        @endif
-                    </div>
-                @endif
-            </div>
-        </div>
-    @else
-        <div class="pdf-page pdf-continuation-page">
-            <div class="pdf-continuation-header">
-                <table>
-                    <tr>
-                        <td class="left">{{ $recipientName }}</td>
-                        <td class="center">Page {{ $pageNumber }}</td>
-                        <td class="right">{{ $displayDate }}</td>
-                    </tr>
-                </table>
-                <div class="pdf-continuation-rule"></div>
-            </div>
-
-            <div class="pdf-continuation-content">
-                @foreach($pageBlocks as $block)
-                    {!! $block !!}
-                @endforeach
-
-                @if($pageNumber === $totalPages)
-                    <div class="pdf-signature-block">
-                        @if(!empty($draft['sign_off']))
-                            <p class="pdf-sign-off-text">{{ $draft['sign_off'] }}</p>
-                        @endif
-
-                        @if($signature)
-                            <img class="pdf-signature-image" src="{{ public_path('storage/' . $signature->file_path) }}" alt="Signature">
-                        @else
-                            <div class="pdf-signature-space"></div>
-                        @endif
-
-                        @if(!empty($draft['writer_name']))
-                            <div class="pdf-signature-name">{{ $draft['writer_name'] }}</div>
-                        @endif
-
-                        @if(!empty($draft['writer_position']))
-                            <div class="pdf-writer-position">{{ $draft['writer_position'] }}</div>
-                        @endif
-                    </div>
-                @endif
-            </div>
-        </div>
+<div class="pdf-recipient">
+    @if(!empty($draft['recipient_name']))
+        <p>{{ $draft['recipient_name'] }}</p>
     @endif
+
+    @if(!empty($draft['recipient_company']))
+        <p>{{ $draft['recipient_company'] }}</p>
+    @endif
+
+    @if(!empty($draft['recipient_address']))
+        <p>{!! nl2br(e($draft['recipient_address'])) !!}</p>
+    @endif
+</div>
+
+@if(!empty($draft['salutation']))
+    <div class="pdf-salutation">{{ $draft['salutation'] }}</div>
+@endif
+
+<div class="pdf-subject">{{ $draft['subject'] ?? '' }}</div>
+
+{{-- $pages holds pre-paginated HTML fragments from LetterPdfPaginator, which
+     measures real text width/height with DomPDF's own font metrics so each
+     page fills the calibrated content box up to its exact boundary — DomPDF's
+     own automatic page-break search prefers breaking between paragraphs even
+     when that leaves most of a page blank, so it can't be relied on here. --}}
+@foreach($pages as $i => $pageHtml)
+    @if($i > 0)
+        <div style="page-break-before: always;"></div>
+    @endif
+    {!! $pageHtml !!}
 @endforeach
+
+<script type="text/php">
+if (isset($pdf)) {
+    $font = $fontMetrics->getFont("Helvetica", "normal");
+    $size = 10;
+
+    $pageTextLeft = {!! json_encode((string) ($draft['recipient_name'] ?? '')) !!};
+    $pageTextRight = {!! json_encode((string) $displayDate) !!};
+    $continuationLeft = {!! json_encode($metrics['continuationLeft']) !!};
+    $continuationRight = {!! json_encode($metrics['continuationRight']) !!};
+
+    $pdf->page_script(function ($pageNumber, $pageCount, $canvas, $fontMetrics) use ($font, $size, $pageTextLeft, $pageTextRight, $continuationLeft, $continuationRight) {
+        if ($pageNumber == 1) {
+            return;
+        }
+
+        $w = $canvas->get_width();
+        $textY = 24;
+        $lineY = 44;
+
+        $canvas->line($continuationLeft, $lineY, $w - $continuationRight, $lineY, [0.6, 0.6, 0.6], 1);
+        $canvas->text($continuationLeft, $textY, $pageTextLeft, $font, $size);
+        $canvas->text(($w / 2) - 22, $textY, 'Page ' . $pageNumber, $font, $size);
+        $canvas->text($w - $continuationRight - 104, $textY, $pageTextRight, $font, $size);
+    });
+}
+</script>
 </body>
 </html>

@@ -150,51 +150,7 @@
             </div>
 
             <div class="col-12">
-                <label class="form-label">Letter body</label>
-
-                <div class="border rounded overflow-hidden @error('body_html') border-danger @enderror">
-                    <div class="btn-toolbar gap-2 p-2 border-bottom bg-light" role="toolbar" aria-label="Letter formatting toolbar">
-                        <div class="btn-group btn-group-sm" role="group">
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="bold"><strong>B</strong></button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="italic"><em>I</em></button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="underline"><u>U</u></button>
-                        </div>
-
-                        <div class="btn-group btn-group-sm" role="group">
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="insertUnorderedList">• List</button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="insertOrderedList">1. List</button>
-                        </div>
-
-                        <div class="btn-group btn-group-sm" role="group">
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="justifyLeft">Left</button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="justifyCenter">Center</button>
-                            <button type="button" class="btn btn-outline-secondary editor-btn" data-command="justifyRight">Right</button>
-                        </div>
-
-                        <div class="btn-group btn-group-sm" role="group">
-                            <button type="button" class="btn btn-outline-secondary" id="addParagraph">Paragraph</button>
-                            <button type="button" class="btn btn-outline-secondary" id="clearFormatting">Clear</button>
-                        </div>
-                    </div>
-
-                    <div
-                        id="body_editor"
-                        contenteditable="true"
-                        class="p-3"
-                        style="min-height: 260px; background: #fff; outline: none;"
-                    >{!! old('body_html', $letter->body_html ?? '<p></p>') !!}</div>
-                </div>
-
-                <textarea
-                    name="body_html"
-                    id="body_html"
-                    class="d-none"
-                    required
-                >{{ old('body_html', $letter->body_html) }}</textarea>
-
-                @error('body_html')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
+                @include('partials.letter-body-editor', ['bodyHtmlValue' => old('body_html', $letter->body_html ?? '<p></p>')])
             </div>
 
             <div class="col-12">
@@ -211,6 +167,7 @@
                                 type="text"
                                 name="sign_off"
                                 id="sign_off"
+                                required
                                 class="form-control @error('sign_off') is-invalid @enderror"
                                 value="{{ old('sign_off', $letter->sign_off) }}"
                             >
@@ -225,6 +182,7 @@
                                 type="text"
                                 name="writer_name"
                                 id="writer_name"
+                                required
                                 class="form-control @error('writer_name') is-invalid @enderror"
                                 value="{{ old('writer_name', $letter->writer_name) }}"
                                 placeholder="e.g. Alan Jackson"
@@ -240,6 +198,7 @@
                                 type="text"
                                 name="writer_position"
                                 id="writer_position"
+                                required
                                 class="form-control @error('writer_position') is-invalid @enderror"
                                 value="{{ old('writer_position', $letter->writer_position) }}"
                                 placeholder="e.g. Head of Operations"
@@ -259,48 +218,4 @@
         </div>
     </form>
 </div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const form = document.getElementById('letterForm');
-    const editor = document.getElementById('body_editor');
-    const hidden = document.getElementById('body_html');
-    const buttons = document.querySelectorAll('.editor-btn');
-    const paragraphButton = document.getElementById('addParagraph');
-    const clearButton = document.getElementById('clearFormatting');
-
-    function syncEditor() {
-        hidden.value = editor.innerHTML.trim();
-    }
-
-    buttons.forEach(button => {
-        button.addEventListener('click', function () {
-            const command = this.dataset.command;
-            document.execCommand(command, false, null);
-            syncEditor();
-            editor.focus();
-        });
-    });
-
-    paragraphButton.addEventListener('click', function () {
-        document.execCommand('formatBlock', false, 'p');
-        syncEditor();
-        editor.focus();
-    });
-
-    clearButton.addEventListener('click', function () {
-        document.execCommand('removeFormat', false, null);
-        syncEditor();
-        editor.focus();
-    });
-
-    editor.addEventListener('input', syncEditor);
-
-    form.addEventListener('submit', function () {
-        syncEditor();
-    });
-
-    syncEditor();
-});
-</script>
 @endsection

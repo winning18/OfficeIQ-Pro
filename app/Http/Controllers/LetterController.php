@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\Letter;
+use App\Services\LetterPageMetrics;
+use App\Services\LetterPdfPaginator;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use App\Mail\LetterSentMail;
@@ -44,9 +46,9 @@ class LetterController extends Controller
             'recipient_address' => ['nullable', 'string'],
             'body_html' => ['required', 'string'],
             'letter_date' => ['nullable', 'date'],
-            'sign_off' => ['nullable', 'string', 'max:255'],
-            'writer_name' => ['nullable', 'string', 'max:255'],
-            'writer_position' => ['nullable', 'string', 'max:255'],
+            'sign_off' => ['required', 'string', 'max:255'],
+            'writer_name' => ['required', 'string', 'max:255'],
+            'writer_position' => ['required', 'string', 'max:255'],
             'letterhead_asset_id' => ['nullable', 'exists:assets,id'],
             'logo_asset_id' => ['nullable', 'exists:assets,id'],
             'signature_asset_id' => ['nullable', 'exists:assets,id'],
@@ -58,7 +60,7 @@ class LetterController extends Controller
         $validated['subject'] = $this->cleanText($validated['subject'] ?? '');
         $validated['recipient_address'] = $this->cleanTextarea($validated['recipient_address'] ?? null);
         $validated['body_html'] = $this->cleanBodyHtml($validated['body_html'] ?? '');
-        $validated['sign_off'] = $this->cleanText($validated['sign_off'] ?? null) ?: 'Yours faithfully';
+        $validated['sign_off'] = $this->cleanText($validated['sign_off'] ?? null) ?: 'Yours faithfully,';
         $validated['writer_name'] = $this->cleanText($validated['writer_name'] ?? null);
         $validated['writer_position'] = $this->cleanText($validated['writer_position'] ?? null);
 
@@ -67,6 +69,37 @@ class LetterController extends Controller
         return redirect()
             ->route('letters.index')
             ->with('success', 'Letter created successfully.');
+    }
+
+    public function show(Letter $letter)
+    {
+        $letter->load(['letterheadAsset', 'signatureAsset']);
+
+        return view('letters.preview', [
+            'pageTitle' => 'Preview Letter',
+            'letter' => $letter,
+            'draft' => $this->letterToDraftArray($letter),
+            'letterhead' => $letter->letterheadAsset,
+            'signature' => $letter->signatureAsset,
+            'metrics' => LetterPageMetrics::compute($letter->letterheadAsset),
+        ]);
+    }
+
+    protected function letterToDraftArray(Letter $letter): array
+    {
+        return [
+            'letter_date' => $letter->letter_date?->toDateString(),
+            'recipient_name' => $letter->recipient_name,
+            'recipient_email' => $letter->recipient_email,
+            'recipient_company' => $letter->recipient_company,
+            'recipient_address' => $letter->recipient_address,
+            'salutation' => $letter->salutation,
+            'subject' => $letter->subject,
+            'body_html' => $letter->body_html,
+            'sign_off' => $letter->sign_off,
+            'writer_name' => $letter->writer_name,
+            'writer_position' => $letter->writer_position,
+        ];
     }
 
 
@@ -92,9 +125,9 @@ public function update(Request $request, Letter $letter)
         'recipient_address' => ['nullable', 'string'],
         'body_html' => ['required', 'string'],
         'letter_date' => ['nullable', 'date'],
-        'sign_off' => ['nullable', 'string', 'max:255'],
-        'writer_name' => ['nullable', 'string', 'max:255'],
-        'writer_position' => ['nullable', 'string', 'max:255'],
+        'sign_off' => ['required', 'string', 'max:255'],
+        'writer_name' => ['required', 'string', 'max:255'],
+        'writer_position' => ['required', 'string', 'max:255'],
         'letterhead_asset_id' => ['nullable', 'exists:assets,id'],
         'logo_asset_id' => ['nullable', 'exists:assets,id'],
         'signature_asset_id' => ['nullable', 'exists:assets,id'],
@@ -106,7 +139,7 @@ public function update(Request $request, Letter $letter)
     $validated['subject'] = $this->cleanText($validated['subject'] ?? '');
     $validated['recipient_address'] = $this->cleanTextarea($validated['recipient_address'] ?? null);
     $validated['body_html'] = $this->cleanBodyHtml($validated['body_html'] ?? '');
-    $validated['sign_off'] = $this->cleanText($validated['sign_off'] ?? null) ?: 'Yours faithfully';
+    $validated['sign_off'] = $this->cleanText($validated['sign_off'] ?? null) ?: 'Yours faithfully,';
     $validated['writer_name'] = $this->cleanText($validated['writer_name'] ?? null);
     $validated['writer_position'] = $this->cleanText($validated['writer_position'] ?? null);
 
@@ -160,70 +193,161 @@ public function generatePdfOutput(Letter $letter): string
     $letter->recipient_address = $this->cleanTextarea($letter->recipient_address);
     $letter->body_html = $this->cleanBodyHtml($letter->body_html ?? '');
 
-    $plainBody = trim(strip_tags($letter->body_html));
-    $isLongLetter = mb_strlen($plainBody) > 1400;
+    $metrics = LetterPageMetrics::compute($letter->letterheadAsset);
+    $displayDate = $letter->letter_date ? $letter->letter_date->format('d M Y') : now()->format('d M Y');
 
-    if (!$isLongLetter) {
-        $pdf = Pdf::loadView('letters.pdf', [
-            'letter' => $letter,
-        ])->setPaper('a4');
+    [$signatureHtml, $signatureHeight] = $this->buildSignatureBlock($letter, $letter->signatureAsset);
 
-        $pdf->getDomPDF()->set_option('isPhpEnabled', true);
+    $firstWidth = $metrics['pageWidth'] - $metrics['marginLeft'] - $metrics['marginRight'];
 
-        return $pdf->output();
-    }
+    // DomPDF's own automatic page-break search prefers breaking between
+    // paragraphs even when that leaves most of a page blank, so the body is
+    // pre-split into page-sized fragments here by measuring real text height
+    // with DomPDF's own font metrics (see LetterPdfPaginator) instead.
+    $paginator = new LetterPdfPaginator();
 
-    [$firstPageBodyHtml, $continuationBodyHtml] = $this->splitLetterBodyForPdf($letter->body_html);
+    // The date/recipient/salutation/subject header renders above the body
+    // inside the SAME calibrated box on page 1, so its height must be
+    // subtracted from the body's budget there or the body would overflow the
+    // box by however much room the header actually takes.
+    $headerHeight = $this->letterHeaderHeight($letter, $displayDate, $firstWidth, $paginator);
 
-    $letterForFirstPage = clone $letter;
-    $letterForFirstPage->body_html = $firstPageBodyHtml;
+    $pages = $paginator->paginate(
+        bodyHtml: $letter->body_html,
+        firstWidth: $firstWidth,
+        firstHeight: max($metrics['pageHeight'] - $metrics['marginTop'] - $metrics['marginBottom'] - $headerHeight, 0),
+        continuationWidth: $metrics['pageWidth'] - $metrics['continuationLeft'] - $metrics['continuationRight'],
+        continuationHeight: $metrics['pageHeight'] - $metrics['continuationTop'] - $metrics['continuationBottom'],
+        signatureHtml: $signatureHtml,
+        signatureHeight: $signatureHeight,
+    );
 
-    $firstPagePdf = Pdf::loadView('letters.pdf', [
-        'letter' => $letterForFirstPage,
-    ])->setPaper('a4');
-
-    $firstPagePdf->getDomPDF()->set_option('isPhpEnabled', true);
-
-    if (trim(strip_tags($continuationBodyHtml)) === '') {
-        return $firstPagePdf->output();
-    }
-
-    $continuationPdf = Pdf::loadView('letters.pdf-continuation', [
+    $pdf = Pdf::loadView('letters.pdf', [
         'letter' => $letter,
-        'continuationBodyHtml' => $continuationBodyHtml,
+        'metrics' => $metrics,
+        'displayDate' => $displayDate,
+        'letterheadDataUri' => $this->assetDataUri($letter->letterheadAsset),
+        'pages' => $pages,
     ])->setPaper('a4');
 
-    $continuationPdf->getDomPDF()->set_option('isPhpEnabled', true);
+    $pdf->getDomPDF()->set_option('isPhpEnabled', true);
 
-    $tempDir = storage_path('app/pdf-temp');
-    if (!is_dir($tempDir)) {
-        mkdir($tempDir, 0755, true);
+    return $pdf->output();
+}
+
+protected function letterHeaderHeight(Letter $letter, string $displayDate, float $width, LetterPdfPaginator $paginator): float
+{
+    $lineHeight = $paginator->lineHeightFor(12);
+    $height = $paginator->countLines($displayDate, $width) * $lineHeight + 18; // date-row
+
+    // The recipient block can render as up to three separate <p> fields (name,
+    // company, address), each with its own 8pt margin-bottom in the real CSS —
+    // only the LAST field's margin-bottom collapses with the wrapping
+    // .recipient div's own 18pt margin-bottom (18 > 8, so the collapsed value
+    // is 18, not 8+18). Undercounting the intermediate 8pt gaps between fields
+    // when 2+ are present understates the header's real rendered height,
+    // which then overstates how much room is actually left for the body on
+    // page 1 — the body gets over-packed there, overflows past what DomPDF
+    // really has room for, and DomPDF's own imperfect fallback pagination
+    // takes over for whatever didn't fit.
+    $recipientFieldLineCounts = [
+        $paginator->countLines($letter->recipient_name ?? '', $width),
+    ];
+    if ($letter->recipient_company) {
+        $recipientFieldLineCounts[] = $paginator->countLines($letter->recipient_company, $width);
     }
-
-    $firstPagePath = $tempDir . '/letter-' . $letter->id . '-part-1.pdf';
-    file_put_contents($firstPagePath, $firstPagePdf->output());
-
-    $continuationPath = $tempDir . '/letter-' . $letter->id . '-part-2.pdf';
-    file_put_contents($continuationPath, $continuationPdf->output());
-
-    $pdfMerger = new \setasign\Fpdi\Fpdi();
-
-    foreach ([$firstPagePath, $continuationPath] as $file) {
-        $pageCount = $pdfMerger->setSourceFile($file);
-
-        for ($pageNo = 1; $pageNo <= $pageCount; $pageNo++) {
-            $templateId = $pdfMerger->importPage($pageNo);
-            $size = $pdfMerger->getTemplateSize($templateId);
-
-            $pdfMerger->AddPage($size['orientation'], [$size['width'], $size['height']]);
-            $pdfMerger->useTemplate($templateId);
+    if ($letter->recipient_address) {
+        $addressLines = 0;
+        foreach (explode("\n", $letter->recipient_address) as $line) {
+            if (trim($line) !== '') {
+                $addressLines += $paginator->countLines($line, $width);
+            }
+        }
+        if ($addressLines > 0) {
+            $recipientFieldLineCounts[] = $addressLines;
         }
     }
 
-    @unlink($firstPagePath);
-    @unlink($continuationPath);
+    $lastFieldIndex = count($recipientFieldLineCounts) - 1;
+    foreach ($recipientFieldLineCounts as $index => $lines) {
+        $height += $lines * $lineHeight;
+        $height += $index === $lastFieldIndex ? 18 : 8;
+    }
 
-    return $pdfMerger->Output('', 'S');
+    if ($letter->salutation) {
+        $height += $paginator->countLines($letter->salutation, $width) * $lineHeight + 12;
+    }
+
+    $subjectLineHeight = $paginator->lineHeightFor(14);
+    $height += $paginator->countLines($letter->subject ?? '', $width, 14) * $subjectLineHeight + 14;
+
+    return $height;
+}
+
+
+protected function assetDataUri(?Asset $asset): ?string
+{
+    if (!$asset || empty($asset->file_path)) {
+        return null;
+    }
+
+    $absolutePath = public_path('storage/' . $asset->file_path);
+    if (!file_exists($absolutePath)) {
+        return null;
+    }
+
+    $mime = mime_content_type($absolutePath) ?: 'image/png';
+
+    return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($absolutePath));
+}
+
+/**
+ * @return array{0: string, 1: float} [html, estimatedHeightPt]
+ */
+protected function buildSignatureBlock(Letter $letter, ?Asset $signature): array
+{
+    $signatureDataUri = $this->assetDataUri($signature);
+
+    $imageHeight = 48.0;
+    if ($signatureDataUri && $signature?->original_width && $signature->original_height) {
+        $imageHeight = 110 * ($signature->original_height / $signature->original_width);
+    }
+
+    $height = 14.0; // padding-top
+    if ($letter->sign_off) {
+        $height += 13.8 + 6; // line + margin-bottom
+    }
+    $height += $imageHeight + 4;
+    if ($letter->writer_name) {
+        $height += 13.8;
+    }
+    if ($letter->writer_position) {
+        $height += 13.8;
+    }
+
+    $html = '<div class="signature-block">';
+
+    if ($letter->sign_off) {
+        $html .= '<p class="sign-off-text">' . e($letter->sign_off) . '</p>';
+    }
+
+    if ($signatureDataUri) {
+        $html .= '<img class="signature-image" src="' . $signatureDataUri . '" alt="Signature">';
+    } else {
+        $html .= '<div class="signature-space"></div>';
+    }
+
+    if ($letter->writer_name) {
+        $html .= '<div class="writer-name">' . e($letter->writer_name) . '</div>';
+    }
+
+    if ($letter->writer_position) {
+        $html .= '<div class="writer-position">' . e($letter->writer_position) . '</div>';
+    }
+
+    $html .= '</div>';
+
+    return [$html, $height];
 }
 
 
@@ -271,49 +395,5 @@ public function generatePdfOutput(Letter $letter): string
 
         return trim($html);
     }
-
-
-
-    private function splitLetterBodyForPdf(string $html): array
-{
-    $html = trim($html);
-
-    if ($html === '') {
-        return ['', ''];
-    }
-
-    preg_match_all('/<p\b[^>]*>.*?<\/p>/is', $html, $matches);
-
-    $paragraphs = $matches[0] ?? [];
-
-    if (empty($paragraphs)) {
-        $paragraphs = preg_split('/\n{2,}/', strip_tags($html, '<br>'));
-        $paragraphs = array_map(function ($chunk) {
-            $chunk = trim($chunk);
-            return $chunk !== '' ? '<p>' . $chunk . '</p>' : null;
-        }, $paragraphs);
-        $paragraphs = array_values(array_filter($paragraphs));
-    }
-
-    $firstPage = [];
-    $continuation = [];
-    $runningLength = 0;
-
-    foreach ($paragraphs as $paragraph) {
-        $textLength = mb_strlen(trim(strip_tags($paragraph)));
-
-        if ($runningLength < 1800) {
-            $firstPage[] = $paragraph;
-            $runningLength += $textLength;
-        } else {
-            $continuation[] = $paragraph;
-        }
-    }
-
-    return [
-        trim(implode("\n", $firstPage)),
-        trim(implode("\n", $continuation)),
-    ];
-}
 
 }
